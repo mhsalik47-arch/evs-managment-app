@@ -1,0 +1,6 @@
+{
+  "name": "EVS Public School — Finance & Cash Ledger",
+  "description": "Bilingual Hindi-English school finance, expense, income, and person-wise cash balance tracker for EVS Public School with Google Sheets sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

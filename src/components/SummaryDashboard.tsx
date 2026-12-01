@@ -1,0 +1,257 @@
+import { ArrowDownLeft, ArrowUpRight, Landmark, Users, Wallet } from 'lucide-react';
+import { AccountSummary } from '../types/finance';
+import { formatINR, getAccountHindi } from '../utils/finance';
+
+interface SummaryDashboardProps {
+  totalCashIn: number;
+  totalExpense: number;
+  netBalance: number;
+  schoolCombinedBal: number;
+  schoolCashBal: number;
+  schoolOnlineBal: number;
+  accounts: AccountSummary[];
+  selectedAccountFilter: string;
+  onSelectAccountFilter: (accountName: string) => void;
+}
+
+export function SummaryDashboard({
+  totalCashIn,
+  totalExpense,
+  netBalance,
+  schoolCombinedBal,
+  schoolCashBal,
+  schoolOnlineBal,
+  accounts,
+  selectedAccountFilter,
+  onSelectAccountFilter,
+}: SummaryDashboardProps) {
+  const personAccounts = accounts.filter(
+    (a) => a.name !== 'School Cash' && a.name !== 'Online / Bank'
+  );
+
+  const isSchoolFilter =
+    selectedAccountFilter === 'School Cash' ||
+    selectedAccountFilter === 'Online / Bank' ||
+    selectedAccountFilter === 'SCHOOL_COMBINED';
+
+  return (
+    <section id="summary" className="space-y-5 scroll-mt-20">
+      {/* Page Title & Bilingual Subheading */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight text-balance">
+            School Finance & Cash Ledger
+          </h1>
+          <p className="text-sm text-slate-600 mt-0.5">
+            EVS पब्लिक स्कूल — आय, खर्च व व्यक्ति-वार नकद हिसाब
+          </p>
+        </div>
+        {selectedAccountFilter !== 'ALL' && (
+          <button
+            type="button"
+            onClick={() => onSelectAccountFilter('ALL')}
+            className="self-start sm:self-auto text-xs font-medium text-emerald-800 hover:text-emerald-950 underline underline-offset-4 py-1.5 cursor-pointer"
+          >
+            Showing: {selectedAccountFilter === 'SCHOOL_COMBINED' ? 'School Cash / Online' : selectedAccountFilter} · Show All Accounts
+          </button>
+        )}
+      </div>
+
+      {/* Top 3 Summary KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        {/* Total Cash In */}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">
+              Total Cash In · कुल आमद
+            </p>
+            <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-emerald-700 font-mono-num tracking-tight truncate">
+              {formatINR(totalCashIn)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              All income & funds received
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+            <ArrowDownLeft className="w-5 h-5" />
+          </div>
+        </div>
+
+        {/* Total Expense */}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">
+              Total Expense · कुल खर्च
+            </p>
+            <p className="mt-1.5 text-2xl sm:text-3xl font-bold text-rose-700 font-mono-num tracking-tight truncate">
+              {formatINR(totalExpense)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              All school & site expenses
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
+            <ArrowUpRight className="w-5 h-5" />
+          </div>
+        </div>
+
+        {/* Net School Balance */}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">
+              Net Balance · कुल शेष
+            </p>
+            <p
+              className={`mt-1.5 text-2xl sm:text-3xl font-bold font-mono-num tracking-tight truncate ${
+                netBalance >= 0 ? 'text-slate-900' : 'text-rose-700'
+              }`}
+            >
+              {formatINR(netBalance)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Combined cash held across all accounts
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <Wallet className="w-5 h-5" />
+          </div>
+        </div>
+      </div>
+
+      {/* Live Person / Account Balances */}
+      <div>
+        <div className="flex items-center justify-between mb-2.5">
+          <h2 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+            <Users className="w-4 h-4 text-slate-500" />
+            <span>Live Account & Person Balances · किसके पास कितना पैसा है</span>
+          </h2>
+          <span className="hidden sm:inline text-xs text-slate-500">
+            Tap any card to filter records
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          {/* School Cash / Online Combined Card */}
+          <div
+            className={`bg-white rounded-xl border transition-colors p-4 ${
+              isSchoolFilter
+                ? 'border-emerald-700 ring-1 ring-emerald-700'
+                : 'border-slate-200 hover:border-slate-300'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() =>
+                onSelectAccountFilter(
+                  selectedAccountFilter === 'SCHOOL_COMBINED' ? 'ALL' : 'SCHOOL_COMBINED'
+                )
+              }
+              className="w-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-700 rounded-lg"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    School Cash / Online
+                  </p>
+                  <p className="text-xs text-slate-500">स्कूल नकद व बैंक खाता</p>
+                </div>
+                <Landmark className="w-4 h-4 text-slate-400 shrink-0" />
+              </div>
+              <p
+                className={`mt-2.5 text-xl sm:text-2xl font-bold font-mono-num ${
+                  schoolCombinedBal >= 0 ? 'text-slate-900' : 'text-rose-700'
+                }`}
+              >
+                {formatINR(schoolCombinedBal)}
+              </p>
+            </button>
+
+            <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() =>
+                  onSelectAccountFilter(
+                    selectedAccountFilter === 'School Cash' ? 'ALL' : 'School Cash'
+                  )
+                }
+                className={`py-1 px-1.5 rounded transition-colors cursor-pointer ${
+                  selectedAccountFilter === 'School Cash'
+                    ? 'bg-slate-900 text-white font-medium'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                Cash: <span className="font-mono-num font-semibold">{formatINR(schoolCashBal)}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onSelectAccountFilter(
+                    selectedAccountFilter === 'Online / Bank' ? 'ALL' : 'Online / Bank'
+                  )
+                }
+                className={`py-1 px-1.5 rounded transition-colors cursor-pointer ${
+                  selectedAccountFilter === 'Online / Bank'
+                    ? 'bg-slate-900 text-white font-medium'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                Online: <span className="font-mono-num font-semibold">{formatINR(schoolOnlineBal)}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Person Accounts: Salik, Mujahir Sir, + Custom */}
+          {personAccounts.map((acc) => {
+            const isSelected = selectedAccountFilter === acc.name;
+            const totalReceived = acc.totalIn + acc.transferIn;
+            const totalSpent = acc.totalOut + acc.transferOut;
+
+            return (
+              <button
+                key={acc.name}
+                type="button"
+                onClick={() => onSelectAccountFilter(isSelected ? 'ALL' : acc.name)}
+                className={`bg-white rounded-xl border transition-colors p-4 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-700 ${
+                  isSelected
+                    ? 'border-emerald-700 ring-1 ring-emerald-700'
+                    : 'border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">
+                      {acc.name}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate">
+                      {getAccountHindi(acc.name)}
+                    </p>
+                  </div>
+                  <span className="text-xs text-slate-500 font-mono-num shrink-0">
+                    {acc.entryCount} entries
+                  </span>
+                </div>
+
+                <p
+                  className={`mt-2.5 text-xl sm:text-2xl font-bold font-mono-num ${
+                    acc.balance >= 0 ? 'text-slate-900' : 'text-rose-700'
+                  }`}
+                >
+                  {formatINR(acc.balance)}
+                </p>
+
+                <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>
+                    In: <span className="font-mono-num text-emerald-700 font-medium">{formatINR(totalReceived)}</span>
+                  </span>
+                  <span>
+                    Out: <span className="font-mono-num text-rose-700 font-medium">{formatINR(totalSpent)}</span>
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
