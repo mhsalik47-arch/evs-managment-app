@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Landmark, Users, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Landmark, RefreshCw, Users, Wallet } from 'lucide-react';
 import { AccountSummary } from '../types/finance';
 import { formatINR, getAccountHindi } from '../utils/finance';
 
@@ -12,6 +12,10 @@ interface SummaryDashboardProps {
   accounts: AccountSummary[];
   selectedAccountFilter: string;
   onSelectAccountFilter: (accountName: string) => void;
+  hasWebhook: boolean;
+  isSyncing: boolean;
+  lastSyncedAt: string | null;
+  onTwoWaySync: () => void;
 }
 
 export function SummaryDashboard({
@@ -24,6 +28,10 @@ export function SummaryDashboard({
   accounts,
   selectedAccountFilter,
   onSelectAccountFilter,
+  hasWebhook,
+  isSyncing,
+  lastSyncedAt,
+  onTwoWaySync,
 }: SummaryDashboardProps) {
   const personAccounts = accounts.filter(
     (a) => a.name !== 'School Cash' && a.name !== 'Online / Bank'
@@ -37,7 +45,7 @@ export function SummaryDashboard({
   return (
     <section id="summary" className="space-y-5 scroll-mt-20">
       {/* Page Title & Bilingual Subheading */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight text-balance">
             School Finance & Cash Ledger
@@ -46,15 +54,36 @@ export function SummaryDashboard({
             EVS पब्लिक स्कूल — आय, खर्च व व्यक्ति-वार नकद हिसाब
           </p>
         </div>
-        {selectedAccountFilter !== 'ALL' && (
-          <button
-            type="button"
-            onClick={() => onSelectAccountFilter('ALL')}
-            className="self-start sm:self-auto text-xs font-medium text-emerald-800 hover:text-emerald-950 underline underline-offset-4 py-1.5 cursor-pointer"
-          >
-            Showing: {selectedAccountFilter === 'SCHOOL_COMBINED' ? 'School Cash / Online' : selectedAccountFilter} · Show All Accounts
-          </button>
-        )}
+
+        <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+          {selectedAccountFilter !== 'ALL' && (
+            <button
+              type="button"
+              onClick={() => onSelectAccountFilter('ALL')}
+              className="text-xs font-medium text-emerald-800 hover:text-emerald-950 underline underline-offset-4 py-1.5 cursor-pointer"
+            >
+              Showing: {selectedAccountFilter === 'SCHOOL_COMBINED' ? 'School Cash / Online' : selectedAccountFilter} · Show All
+            </button>
+          )}
+
+          {hasWebhook && (
+            <button
+              type="button"
+              onClick={onTwoWaySync}
+              disabled={isSyncing}
+              className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-emerald-700 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>
+                {isSyncing
+                  ? 'Syncing Sheet...'
+                  : lastSyncedAt
+                    ? `2-Way Sync · ${new Date(lastSyncedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                    : '2-Way Sync · सिंक करें'}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Top 3 Summary KPIs */}

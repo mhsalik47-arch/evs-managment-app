@@ -253,8 +253,8 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
   },
 ];
 
-export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// EVS PUBLIC SCHOOL — Auto-Creating Google Sheets Script
-// कोई भी Sheet खुद बनाने की ज़रूरत नहीं — यह Script सारी Sheets अपने-आप बना देगी!
+export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// EVS PUBLIC SCHOOL — 2-Way Sync + Auto-Creating Google Sheets Script
+// App <-> Google Sheet दोनों तरफ से Update, Add और Delete अपने-आप सिंक होंगे!
 
 var TX_SHEET = 'Transactions';
 var ACC_SHEET = 'Account_Summary';
@@ -263,7 +263,7 @@ var MON_SHEET = 'Monthly_Summary';
 
 var TX_HEADERS = [
   'Date', 'Type', 'Category', 'Description', 'Amount',
-  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At'
+  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At', 'Entry_ID'
 ];
 
 var DEFAULT_PERSONS = ['School Cash', 'Online / Bank', 'Salik', 'Mujahir Sir'];
@@ -278,75 +278,162 @@ var DEFAULT_CATEGORIES = [
   'School Fund & Fees'
 ];
 
-// Manual run or browser test: automatically creates all sheets
 function setupSheets() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ensureAllSheets_(ss);
   rebuildMonthlySummary_(ss);
 }
 
+// 2-WAY PULL: App calls GET ?action=pull to fetch all rows from Sheet
 function doGet(e) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  ensureAllSheets_(ss);
-  rebuildMonthlySummary_(ss);
-  return ContentService
-    .createTextOutput(JSON.stringify({
-      status: 'ok',
-      message: 'EVS Public School sheets are auto-created and ready!'
-    }))
-    .setMimeType(ContentService.MimeType.JSON);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var txSheet = ensureAllSheets_(ss);
+    var tz = Session.getScriptTimeZone();
+    var lastRow = txSheet.getLastRow();
+    var rows = [];
+    var extraAccounts = [];
+    var extraCategories = [];
+
+    if (lastRow > 1) {
+      var values = txSheet.getRange(2, 1, lastRow - 1, 11).getValues();
+      var dirty = false;
+
+      for (var i = 0; i < values.length; i++) {
+        var r = values[i];
+        // Skip completely blank rows
+        if (!r[0] && !r[1] && !r[3] && !r[4]) continue;
+
+        var dateStr = '';
+        if (r[0] instanceof Date) {
+          dateStr = Utilities.formatDate(r[0], tz, 'yyyy-MM-dd');
+        } else if (r[0]) {
+          dateStr = String(r[0]).trim().slice(0, 10);
+        } else {
+          dateStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+          values[i][0] = dateStr;
+          dirty = true;
+        }
+
+        var createdAt = r[9] instanceof Date
+          ? r[9].toISOString()
+          : (r[9] ? String(r[9]) : new Date().toISOString());
+        if (!r[9]) {
+          values[i][9] = createdAt;
+          dirty = true;
+        }
+
+        // Auto-assign Entry_ID for rows manually added inside Google Sheets
+        var entryId = r[10] ? String(r[10]).trim() : '';
+        if (!entryId) {
+          entryId = 'sheet-' + (new Date().getTime()) + '-' + (i + 2);
+          values[i][10] = entryId;
+          dirty = true;
+        }
+
+        var typeVal = String(r[1] || 'Expense').trim();
+        var catVal = String(r[2] || (typeVal === 'Transfer' ? 'Transfer / Settlement' : 'Staff & General')).trim();
+        var descVal = String(r[3] || '').trim();
+        var amtVal = Number(r[4]) || 0;
+        var accVal = String(r[5] || '').trim();
+        var fromVal = String(r[6] || '').trim();
+        var toVal = String(r[7] || '').trim();
+        var modeVal = String(r[8] || 'Cash').trim() === 'Online' ? 'Online' : 'Cash';
+
+        [accVal, fromVal, toVal].forEach(function(a) {
+          if (a && extraAccounts.indexOf(a) === -1) extraAccounts.push(a);
+        });
+        if (catVal && catVal !== 'Transfer / Settlement' && extraCategories.indexOf(catVal) === -1) {
+          extraCategories.push(catVal);
+        }
+
+        rows.push({
+          Date: dateStr,
+          Type: typeVal,
+          Category: catVal,
+          Description: descVal,
+          Amount: amtVal,
+          Account: accVal,
+          From_Account: fromVal,
+          To_Account: toVal,
+          Payment_Mode: modeVal,
+          Created_At: createdAt,
+          Entry_ID: entryId
+        });
+      }
+
+      if (dirty) {
+        txSheet.getRange(2, 1, lastRow - 1, 11).setValues(values);
+      }
+    }
+
+    syncAccountSummaryRows_(ss, extraAccounts);
+    syncCategorySummaryRows_(ss, extraCategories);
+    rebuildMonthlySummary_(ss);
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'ok', rows: rows }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
 }
 
+// 2-WAY PUSH: App sends upsert, delete, or sync_all via POST
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var txSheet = ensureAllSheets_(ss);
+    var body = JSON.parse(e.postData.contents);
+    var action = body.action || 'upsert';
 
-    var data = JSON.parse(e.postData.contents);
-    var rows = Array.isArray(data) ? data : [data];
-
-    // Build existing keys to avoid duplicate rows on Sync All
-    var existingKeys = {};
-    var lastRow = txSheet.getLastRow();
-    if (lastRow > 1) {
-      var existing = txSheet.getRange(2, 1, lastRow - 1, 10).getValues();
-      existing.forEach(function(r) {
-        var key = [r[0], r[1], r[3], Number(r[4]) || 0, r[9]].join('|');
-        existingKeys[key] = true;
-      });
+    if (action === 'delete' && body.id) {
+      deleteRowById_(txSheet, String(body.id));
+      rebuildMonthlySummary_(ss);
+      return jsonOut_({ status: 'ok', deleted: body.id });
     }
 
-    var appended = 0;
+    var items = [];
+    if (action === 'sync_all' && Array.isArray(body.entries)) {
+      items = body.entries;
+    } else if (action === 'upsert' && body.entry) {
+      items = [body.entry];
+    } else if (Array.isArray(body)) {
+      items = body;
+    } else if (body && body.Date) {
+      items = [body];
+    }
+
+    var idToRow = buildIdRowMap_(txSheet);
     var extraAccounts = [];
     var extraCategories = [];
 
-    rows.forEach(function(item) {
-      var key = [
+    items.forEach(function(item) {
+      var id = String(item.Entry_ID || item.id || '').trim();
+      var rowValues = [
         item.Date || '',
-        item.Type || '',
-        item.Description || '',
-        Number(item.Amount) || 0,
-        item.Created_At || ''
-      ].join('|');
-
-      if (existingKeys[key]) return;
-      existingKeys[key] = true;
-
-      txSheet.appendRow([
-        item.Date || '',
-        item.Type || '',
+        item.Type || 'Expense',
         item.Category || '',
         item.Description || '',
         Number(item.Amount) || 0,
         item.Account || '',
         item.From_Account || '',
         item.To_Account || '',
-        item.Payment_Mode || '',
-        item.Created_At || ''
-      ]);
-      appended++;
+        item.Payment_Mode || 'Cash',
+        item.Created_At || new Date().toISOString(),
+        id || ('app-' + new Date().getTime())
+      ];
+
+      if (id && idToRow[id]) {
+        txSheet.getRange(idToRow[id], 1, 1, 11).setValues([rowValues]);
+      } else {
+        txSheet.appendRow(rowValues);
+        idToRow[rowValues[10]] = txSheet.getLastRow();
+      }
 
       [item.Account, item.From_Account, item.To_Account].forEach(function(a) {
         if (a && extraAccounts.indexOf(a) === -1) extraAccounts.push(a);
@@ -356,7 +443,6 @@ function doPost(e) {
       }
     });
 
-    // Format Amount column as INR
     if (txSheet.getLastRow() > 1) {
       txSheet.getRange(2, 5, txSheet.getLastRow() - 1, 1).setNumberFormat('₹#,##0');
     }
@@ -365,16 +451,36 @@ function doPost(e) {
     syncCategorySummaryRows_(ss, extraCategories);
     rebuildMonthlySummary_(ss);
 
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: 'ok', appended: appended }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return jsonOut_({ status: 'ok', count: items.length });
   } finally {
     lock.releaseLock();
   }
 }
 
+function buildIdRowMap_(txSheet) {
+  var map = {};
+  var lastRow = txSheet.getLastRow();
+  if (lastRow <= 1) return map;
+  var ids = txSheet.getRange(2, 11, lastRow - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    var id = String(ids[i][0] || '').trim();
+    if (id) map[id] = i + 2;
+  }
+  return map;
+}
+
+function deleteRowById_(txSheet, targetId) {
+  var lastRow = txSheet.getLastRow();
+  if (lastRow <= 1) return;
+  var ids = txSheet.getRange(2, 11, lastRow - 1, 1).getValues();
+  for (var i = ids.length - 1; i >= 0; i--) {
+    if (String(ids[i][0] || '').trim() === targetId) {
+      txSheet.deleteRow(i + 2);
+    }
+  }
+}
+
 function ensureAllSheets_(ss) {
-  // 1. Transactions Sheet (reuse blank Sheet1 if present)
   var txSheet = ss.getSheetByName(TX_SHEET);
   if (!txSheet) {
     var sheet1 = ss.getSheetByName('Sheet1');
@@ -388,9 +494,11 @@ function ensureAllSheets_(ss) {
   if (txSheet.getLastRow() === 0) {
     txSheet.appendRow(TX_HEADERS);
     styleHeader_(txSheet, TX_HEADERS.length);
+  } else if (txSheet.getLastColumn() < 11) {
+    txSheet.getRange(1, 11).setValue('Entry_ID')
+      .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
   }
 
-  // 2. Account_Summary Sheet
   var accSheet = ss.getSheetByName(ACC_SHEET);
   if (!accSheet) {
     accSheet = ss.insertSheet(ACC_SHEET);
@@ -411,7 +519,6 @@ function ensureAllSheets_(ss) {
   }
   syncAccountSummaryRows_(ss, []);
 
-  // 3. Category_Summary Sheet
   var catSheet = ss.getSheetByName(CAT_SHEET);
   if (!catSheet) {
     catSheet = ss.insertSheet(CAT_SHEET);
@@ -421,7 +528,6 @@ function ensureAllSheets_(ss) {
   }
   syncCategorySummaryRows_(ss, []);
 
-  // 4. Monthly_Summary Sheet
   var monSheet = ss.getSheetByName(MON_SHEET);
   if (!monSheet) {
     monSheet = ss.insertSheet(MON_SHEET);
@@ -528,4 +634,10 @@ function styleHeader_(sheet, cols) {
     .setBackground('#0F5132')
     .setFontColor('#FFFFFF')
     .setFontWeight('bold');
+}
+
+function jsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
 }`;

@@ -37,6 +37,7 @@ export interface GoogleSheetRowPayload {
   To_Account: string;
   Payment_Mode: PaymentMode;
   Created_At: string;
+  Entry_ID: string;
 }
 
 export interface AccountSummary {

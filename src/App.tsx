@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -16,6 +16,8 @@ import { FinanceEntry, SheetSettings } from './types/finance';
 import {
   calculateFinancialSummary,
   isValidHttpsUrl,
+  pullFromGoogleSheet,
+  syncDeleteFromGoogleSheet,
   syncToGoogleSheet,
 } from './utils/finance';
 
@@ -23,6 +25,7 @@ const STORAGE_KEYS = {
   ENTRIES: 'evs_school_finance_entries_v1',
   ACCOUNTS: 'evs_school_finance_accounts_v1',
   SETTINGS: 'evs_school_sheet_settings_v1',
+  PENDING_DELETES: 'evs_school_pending_deletes_v1',
 };
 
 function loadInitialEntries(): FinanceEntry[] {
@@ -74,15 +77,42 @@ function loadInitialSettings(): SheetSettings {
   };
 }
 
+function loadPendingDeletes(): string[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PENDING_DELETES);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+  return [];
+}
+
 export default function App() {
   const [entries, setEntries] = useState<FinanceEntry[]>(loadInitialEntries);
   const [accounts, setAccounts] = useState<string[]>(loadInitialAccounts);
   const [sheetSettings, setSheetSettings] = useState<SheetSettings>(
     loadInitialSettings
   );
+  const [pendingDeletes, setPendingDeletes] = useState<string[]>(loadPendingDeletes);
   const [selectedAccountFilter, setSelectedAccountFilter] = useState<string>('ALL');
   const [editingEntry, setEditingEntry] = useState<FinanceEntry | null>(null);
   const [isSheetsModalOpen, setIsSheetsModalOpen] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+
+  const pendingDeletesRef = useRef(pendingDeletes);
+  pendingDeletesRef.current = pendingDeletes;
+
+  const settingsRef = useRef(sheetSettings);
+  settingsRef.current = sheetSettings;
+
+  const syncingRef = useRef(false);
+  const lastAutoSyncRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -108,6 +138,196 @@ export default function App() {
     }
   }, [sheetSettings]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.PENDING_DELETES,
+        JSON.stringify(pendingDeletes)
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }, [pendingDeletes]);
+
+  const mergeAccountsFromEntries = useCallback((rows: FinanceEntry[]) => {
+    const discovered = new Set<string>();
+    rows.forEach((r) => {
+      if (r.Account?.trim()) discovered.add(r.Account.trim());
+      if (r.From_Account?.trim()) discovered.add(r.From_Account.trim());
+      if (r.To_Account?.trim()) discovered.add(r.To_Account.trim());
+    });
+    if (discovered.size === 0) return;
+    setAccounts((prev) => Array.from(new Set([...prev, ...discovered])));
+  }, []);
+
+  const performPullOnly = useCallback(
+    async (
+      overrideUrl?: string
+    ): Promise<{ ok: boolean; count?: number; error?: string }> => {
+      const targetUrl = (overrideUrl ?? settingsRef.current.webhookUrl).trim();
+      if (!isValidHttpsUrl(targetUrl)) {
+        return { ok: false, error: 'Invalid Google Apps Script URL.' };
+      }
+      if (syncingRef.current) {
+        return { ok: false, error: 'Sync already in progress.' };
+      }
+
+      syncingRef.current = true;
+      setIsSyncing(true);
+      try {
+        const pulled = await pullFromGoogleSheet(targetUrl);
+        if (!pulled.ok || !pulled.entries) {
+          return { ok: false, error: pulled.error || 'Pull failed.' };
+        }
+
+        const pulledRows = pulled.entries;
+        const pulledIds = new Set(pulledRows.map((r) => r.id));
+
+        setEntries((prev) => {
+          // Keep unsynced local entries that aren't in the sheet yet
+          const unsyncedLocal = prev.filter(
+            (e) => e.syncStatus !== 'synced' && !pulledIds.has(e.id)
+          );
+          return [...unsyncedLocal, ...pulledRows];
+        });
+
+        mergeAccountsFromEntries(pulledRows);
+        setSheetSettings((prev) => ({
+          ...prev,
+          lastSyncedAt: new Date().toISOString(),
+        }));
+        lastAutoSyncRef.current = Date.now();
+
+        return { ok: true, count: pulledRows.length };
+      } finally {
+        syncingRef.current = false;
+        setIsSyncing(false);
+      }
+    },
+    [mergeAccountsFromEntries]
+  );
+
+  const performTwoWaySync = useCallback(
+    async (
+      overrideUrl?: string
+    ): Promise<{ ok: boolean; count?: number; error?: string }> => {
+      const targetUrl = (overrideUrl ?? settingsRef.current.webhookUrl).trim();
+      if (!isValidHttpsUrl(targetUrl)) {
+        return { ok: false, error: 'Invalid Google Apps Script URL.' };
+      }
+      if (syncingRef.current) {
+        return { ok: false, error: 'Sync already in progress.' };
+      }
+
+      syncingRef.current = true;
+      setIsSyncing(true);
+      try {
+        let pushedSomething = false;
+
+        // 1. Push pending offline deletes to Sheet
+        const deletesToPush = [...pendingDeletesRef.current];
+        if (deletesToPush.length > 0) {
+          for (const delId of deletesToPush) {
+            await syncDeleteFromGoogleSheet(targetUrl, delId);
+          }
+          setPendingDeletes((prev) =>
+            prev.filter((id) => !deletesToPush.includes(id))
+          );
+          pushedSomething = true;
+        }
+
+        // 2. Push unsynced local additions/edits to Sheet
+        const unsynced = entriesRef.current.filter(
+          (e) => e.syncStatus !== 'synced'
+        );
+        if (unsynced.length > 0) {
+          const pushRes = await syncToGoogleSheet(targetUrl, unsynced);
+          if (!pushRes.ok) {
+            return { ok: false, error: pushRes.error };
+          }
+          const pushedIds = new Set(unsynced.map((u) => u.id));
+          setEntries((prev) =>
+            prev.map((item) =>
+              pushedIds.has(item.id) ? { ...item, syncStatus: 'synced' } : item
+            )
+          );
+          pushedSomething = true;
+        }
+
+        // Give Apps Script a brief moment to commit POST before pulling latest sheet state
+        if (pushedSomething) {
+          await new Promise((r) => setTimeout(r, 700));
+        }
+
+        // 3. Pull authoritative rows from Google Sheet (includes edits/adds/deletes made in Sheet)
+        const pulled = await pullFromGoogleSheet(targetUrl);
+        if (!pulled.ok || !pulled.entries) {
+          return { ok: false, error: pulled.error || 'Pull failed.' };
+        }
+
+        const pulledRows = pulled.entries;
+        const pulledIds = new Set(pulledRows.map((r) => r.id));
+
+        setEntries((prev) => {
+          // Preserve only brand-new local items created while sync was mid-flight
+          const newLocalDuringSync = prev.filter(
+            (e) => e.syncStatus !== 'synced' && !pulledIds.has(e.id)
+          );
+          return [...newLocalDuringSync, ...pulledRows];
+        });
+
+        mergeAccountsFromEntries(pulledRows);
+        setSheetSettings((prev) => ({
+          ...prev,
+          lastSyncedAt: new Date().toISOString(),
+        }));
+        lastAutoSyncRef.current = Date.now();
+
+        return { ok: true, count: pulledRows.length };
+      } finally {
+        syncingRef.current = false;
+        setIsSyncing(false);
+      }
+    },
+    [mergeAccountsFromEntries]
+  );
+
+  // Automatic 2-Way Sync on startup, reconnect, tab focus, and 30s background interval
+  useEffect(() => {
+    const maybeAutoSync = (force = false) => {
+      const cfg = settingsRef.current;
+      if (!cfg.autoSync || !isValidHttpsUrl(cfg.webhookUrl)) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const elapsed = Date.now() - lastAutoSyncRef.current;
+      if (!force && elapsed < 15000) return;
+      void performTwoWaySync();
+    };
+
+    maybeAutoSync(true);
+
+    const handleOnline = () => maybeAutoSync(true);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        maybeAutoSync(false);
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        maybeAutoSync(false);
+      }
+    }, 30000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(interval);
+    };
+  }, [performTwoWaySync]);
+
   const summary = useMemo(
     () => calculateFinancialSummary(entries, accounts),
     [entries, accounts]
@@ -123,19 +343,41 @@ export default function App() {
     data: Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>,
     editingId?: string
   ) => {
+    const cfg = settingsRef.current;
+    const canSyncNow =
+      cfg.autoSync &&
+      isValidHttpsUrl(cfg.webhookUrl) &&
+      (typeof navigator === 'undefined' || navigator.onLine);
+
     if (editingId) {
+      let updatedEntry: FinanceEntry | null = null;
       setEntries((prev) =>
-        prev.map((item) =>
-          item.id === editingId
-            ? {
-                ...item,
-                ...data,
-                syncStatus: 'local',
-              }
-            : item
-        )
+        prev.map((item) => {
+          if (item.id !== editingId) return item;
+          updatedEntry = {
+            ...item,
+            ...data,
+            syncStatus: 'local',
+          };
+          return updatedEntry;
+        })
       );
       setEditingEntry(null);
+
+      if (canSyncNow && updatedEntry) {
+        const res = await syncToGoogleSheet(cfg.webhookUrl, updatedEntry);
+        if (res.ok) {
+          setEntries((prev) =>
+            prev.map((item) =>
+              item.id === editingId ? { ...item, syncStatus: 'synced' } : item
+            )
+          );
+          setSheetSettings((prev) => ({
+            ...prev,
+            lastSyncedAt: new Date().toISOString(),
+          }));
+        }
+      }
       return;
     }
 
@@ -148,49 +390,68 @@ export default function App() {
 
     setEntries((prev) => [newEntry, ...prev]);
 
-    if (
-      sheetSettings.autoSync &&
-      isValidHttpsUrl(sheetSettings.webhookUrl)
-    ) {
-      const res = await syncToGoogleSheet(sheetSettings.webhookUrl, newEntry);
+    if (canSyncNow) {
+      const res = await syncToGoogleSheet(cfg.webhookUrl, newEntry);
       if (res.ok) {
         setEntries((prev) =>
           prev.map((item) =>
             item.id === newEntry.id ? { ...item, syncStatus: 'synced' } : item
           )
         );
+        setSheetSettings((prev) => ({
+          ...prev,
+          lastSyncedAt: new Date().toISOString(),
+        }));
       }
     }
   };
 
-  const handleDeleteEntry = (id: string) => {
+  const handleDeleteEntry = async (id: string) => {
     setEntries((prev) => prev.filter((e) => e.id !== id));
     if (editingEntry?.id === id) {
       setEditingEntry(null);
     }
-  };
 
-  const handleMarkAllSynced = () => {
-    setEntries((prev) => prev.map((e) => ({ ...e, syncStatus: 'synced' })));
+    const cfg = settingsRef.current;
+    if (!isValidHttpsUrl(cfg.webhookUrl)) return;
+
+    const isOnline = typeof navigator === 'undefined' || navigator.onLine;
+    if (cfg.autoSync && isOnline) {
+      const res = await syncDeleteFromGoogleSheet(cfg.webhookUrl, id);
+      if (!res.ok) {
+        setPendingDeletes((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      } else {
+        setSheetSettings((prev) => ({
+          ...prev,
+          lastSyncedAt: new Date().toISOString(),
+        }));
+      }
+    } else {
+      setPendingDeletes((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    }
   };
 
   const handleLoadSampleData = () => {
-    setEntries(SAMPLE_ENTRIES);
+    setEntries(SAMPLE_ENTRIES.map((e) => ({ ...e, syncStatus: 'local' })));
     setAccounts([...DEFAULT_ACCOUNTS]);
+    setPendingDeletes([]);
     setSelectedAccountFilter('ALL');
   };
 
   const handleClearAllData = () => {
     setEntries([]);
+    setPendingDeletes([]);
     setEditingEntry(null);
     setSelectedAccountFilter('ALL');
   };
+
+  const hasWebhook = isValidHttpsUrl(sheetSettings.webhookUrl);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header
         onOpenSheetsModal={() => setIsSheetsModalOpen(true)}
-        hasWebhook={isValidHttpsUrl(sheetSettings.webhookUrl)}
+        hasWebhook={hasWebhook}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6 sm:space-y-8">
@@ -207,6 +468,10 @@ export default function App() {
           accounts={summary.accounts}
           selectedAccountFilter={selectedAccountFilter}
           onSelectAccountFilter={setSelectedAccountFilter}
+          hasWebhook={hasWebhook}
+          isSyncing={isSyncing}
+          lastSyncedAt={sheetSettings.lastSyncedAt}
+          onTwoWaySync={() => void performTwoWaySync()}
         />
 
         {/* Main 2-Column Workspace: Quick Entry + Records & Breakdowns */}
@@ -243,7 +508,7 @@ export default function App() {
             onClick={() => setIsSheetsModalOpen(true)}
             className="text-slate-600 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
           >
-            Configure Google Sheets Sync
+            Configure Google Sheets 2-Way Sync
           </button>
         </div>
       </footer>
@@ -254,7 +519,9 @@ export default function App() {
         settings={sheetSettings}
         onSaveSettings={setSheetSettings}
         entries={entries}
-        onMarkAllSynced={handleMarkAllSynced}
+        isSyncing={isSyncing}
+        onTwoWaySync={performTwoWaySync}
+        onPullOnly={performPullOnly}
         onLoadSampleData={handleLoadSampleData}
         onClearAllData={handleClearAllData}
       />

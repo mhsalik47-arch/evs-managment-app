@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { Check, Copy, RefreshCw, Trash2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowDownToLine, Check, Copy, RefreshCw, Trash2, X } from 'lucide-react';
 import { GOOGLE_APPS_SCRIPT_TEMPLATE } from '../data/constants';
 import { FinanceEntry, SheetSettings } from '../types/finance';
-import { isValidHttpsUrl, syncToGoogleSheet } from '../utils/finance';
+import { isValidHttpsUrl } from '../utils/finance';
 
 interface SheetsModalProps {
   isOpen: boolean;
@@ -10,7 +10,9 @@ interface SheetsModalProps {
   settings: SheetSettings;
   onSaveSettings: (next: SheetSettings) => void;
   entries: FinanceEntry[];
-  onMarkAllSynced: () => void;
+  isSyncing: boolean;
+  onTwoWaySync: (overrideUrl?: string) => Promise<{ ok: boolean; count?: number; error?: string }>;
+  onPullOnly: (overrideUrl?: string) => Promise<{ ok: boolean; count?: number; error?: string }>;
   onLoadSampleData: () => void;
   onClearAllData: () => void;
 }
@@ -21,19 +23,27 @@ export function SheetsModal({
   settings,
   onSaveSettings,
   entries,
-  onMarkAllSynced,
+  isSyncing,
+  onTwoWaySync,
+  onPullOnly,
   onLoadSampleData,
   onClearAllData,
 }: SheetsModalProps) {
   const [url, setUrl] = useState(settings.webhookUrl);
   const [autoSync, setAutoSync] = useState(settings.autoSync);
-  const [syncing, setSyncing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setUrl(settings.webhookUrl);
+      setAutoSync(settings.autoSync);
+    }
+  }, [isOpen, settings]);
 
   if (!isOpen) return null;
 
@@ -55,48 +65,71 @@ export function SheetsModal({
     setStatusMessage({
       type: 'success',
       text: trimmed
-        ? 'Google Sheets Webhook URL saved! अब नई एंट्री शीट में सिंक होगी।'
+        ? 'Google Sheets Webhook URL saved! अब App और Sheet दोनों तरफ सिंक होगा।'
         : 'Webhook URL cleared. App will save entries locally.',
     });
   };
 
-  const handleSyncAll = async () => {
+  const handleRunTwoWaySync = async () => {
     const trimmed = url.trim();
     if (!isValidHttpsUrl(trimmed)) {
       setStatusMessage({
         type: 'error',
-        text: 'Enter and save a valid https:// Google Apps Script Web App URL first.',
-      });
-      return;
-    }
-    if (entries.length === 0) {
-      setStatusMessage({
-        type: 'error',
-        text: 'No entries to sync yet.',
+        text: 'Enter a valid https:// Google Apps Script Web App URL first.',
       });
       return;
     }
 
-    setSyncing(true);
+    onSaveSettings({
+      ...settings,
+      webhookUrl: trimmed,
+      autoSync,
+    });
+
     setStatusMessage(null);
-    const result = await syncToGoogleSheet(trimmed, entries);
-    setSyncing(false);
+    const result = await onTwoWaySync(trimmed);
 
     if (result.ok) {
-      onMarkAllSynced();
-      onSaveSettings({
-        webhookUrl: trimmed,
-        autoSync,
-        lastSyncedAt: new Date().toISOString(),
-      });
       setStatusMessage({
         type: 'success',
-        text: `Sent ${entries.length} entries to your Google Sheet! Check your sheet tab.`,
+        text: `2-Way Sync complete! ${result.count ?? entries.length} entries synced between App and Google Sheet.`,
       });
     } else {
       setStatusMessage({
         type: 'error',
-        text: result.error || 'Sync failed.',
+        text: result.error || '2-Way Sync failed.',
+      });
+    }
+  };
+
+  const handleRunPullOnly = async () => {
+    const trimmed = url.trim();
+    if (!isValidHttpsUrl(trimmed)) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Enter a valid https:// Google Apps Script Web App URL first.',
+      });
+      return;
+    }
+
+    onSaveSettings({
+      ...settings,
+      webhookUrl: trimmed,
+      autoSync,
+    });
+
+    setStatusMessage(null);
+    const result = await onPullOnly(trimmed);
+
+    if (result.ok) {
+      setStatusMessage({
+        type: 'success',
+        text: `Pulled ${result.count ?? 0} latest rows from Google Sheet into the App!`,
+      });
+    } else {
+      setStatusMessage({
+        type: 'error',
+        text: result.error || 'Pull failed.',
       });
     }
   };
@@ -123,10 +156,10 @@ export function SheetsModal({
         <div className="sticky top-0 bg-white border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-4">
           <div>
             <h2 id="sheets-modal-title" className="text-lg font-bold text-slate-900">
-              Google Sheets Sync & Data Settings
+              Google Sheets 2-Way Sync & Settings
             </h2>
             <p className="text-xs text-slate-500">
-              गूगल शीट कनेक्शन व लोकल डेटा सेटिंग्स
+              App ⇄ Google Sheet दोनों तरफ रियल-टाइम सिंक व सेटिंग्स
             </p>
           </div>
           <button
@@ -179,7 +212,7 @@ export function SheetsModal({
                 className="w-4 h-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-700"
               />
               <span className="text-sm text-slate-700">
-                Auto-sync every new entry to Google Sheet (हर नई एंट्री अपने-आप शीट में भेजें)
+                Auto 2-Way Sync (App में बदलाव शीट में और शीट के बदलाव App में अपने-आप आएं)
               </span>
             </label>
 
@@ -188,18 +221,27 @@ export function SheetsModal({
                 type="submit"
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition-colors cursor-pointer"
               >
-                Save Webhook URL
+                Save URL
               </button>
               <button
                 type="button"
-                onClick={handleSyncAll}
-                disabled={syncing}
+                onClick={handleRunTwoWaySync}
+                disabled={isSyncing}
                 className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
               >
-                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
                 <span>
-                  {syncing ? 'Syncing...' : `Sync All (${entries.length}) Entries`}
+                  {isSyncing ? 'Syncing...' : '2-Way Sync (App ⇄ Sheet)'}
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRunPullOnly}
+                disabled={isSyncing}
+                className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-800 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <ArrowDownToLine className="w-4 h-4" />
+                <span>Pull from Sheet</span>
               </button>
             </div>
           </form>
@@ -209,10 +251,10 @@ export function SheetsModal({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Auto-Creating Google Apps Script · अपने-आप शीट बनाने वाली स्क्रिप्ट
+                  2-Way Sync Google Apps Script · दोनों तरफ सिंक वाली स्क्रिप्ट
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Automatically creates 4 sheets: Transactions, Account_Summary, Category_Summary &amp; Monthly_Summary
+                  Auto-creates Transactions, Account_Summary, Category_Summary &amp; Monthly_Summary + syncs edits &amp; deletes both ways
                 </p>
               </div>
               <button
@@ -235,9 +277,9 @@ export function SheetsModal({
             </div>
 
             <ol className="text-xs text-slate-600 space-y-1 list-decimal list-inside">
-              <li>Create a blank Google Sheet → Extensions → Apps Script (कोई भी टैब या हेडिंग खुद बनाने की ज़रूरत नहीं).</li>
-              <li>Paste the code below, click Deploy → New deployment → Web app.</li>
-              <li>Set Access to &quot;Anyone&quot;, deploy, paste the Web App URL above, and click Sync — सारी Sheets अपने-आप बन जाएंगी!</li>
+              <li>Google Sheet खोलें → Extensions → Apps Script में नीचे दिया कोड पेस्ट करें।</li>
+              <li>Deploy → Manage deployments → Edit (पेंसिल आइकन) → Version: <strong>New version</strong> चुनकर Deploy करें (या नया Web app Deploy करें, Access: &quot;Anyone&quot;)।</li>
+              <li>अब आप Google Sheet में कुछ बदलेंगे तो App में अपडेट होगा और App में बदलेंगे तो Sheet में भी अपडेट होगा।</li>
             </ol>
 
             <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-xs overflow-x-auto font-mono-num leading-relaxed max-h-64">

@@ -181,6 +181,7 @@ export function toGoogleSheetPayload(entry: FinanceEntry): GoogleSheetRowPayload
     To_Account: entry.To_Account,
     Payment_Mode: entry.Payment_Mode,
     Created_At: entry.Created_At,
+    Entry_ID: entry.id,
   };
 }
 
@@ -193,33 +194,116 @@ export function isValidHttpsUrl(url: string): boolean {
   }
 }
 
-export async function syncToGoogleSheet(
+async function postToSheetScript(
   webhookUrl: string,
-  entries: FinanceEntry | FinanceEntry[]
+  body: unknown
 ): Promise<{ ok: boolean; error?: string }> {
   if (!isValidHttpsUrl(webhookUrl)) {
     return { ok: false, error: 'Please enter a valid https:// Google Apps Script URL.' };
   }
 
-  const list = Array.isArray(entries) ? entries : [entries];
-  const payload = list.map(toGoogleSheetPayload);
-
   try {
-    // Google Apps Script Web Apps do not emit CORS preflight headers for application/json;
-    // text/plain with no-cors reliably posts JSON to doPost(e).
     await fetch(webhookUrl.trim(), {
       method: 'POST',
       mode: 'no-cors',
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: JSON.stringify(payload.length === 1 ? payload[0] : payload),
+      body: JSON.stringify(body),
     });
     return { ok: true };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'Network error while syncing.',
+    };
+  }
+}
+
+export async function syncToGoogleSheet(
+  webhookUrl: string,
+  entries: FinanceEntry | FinanceEntry[]
+): Promise<{ ok: boolean; error?: string }> {
+  const list = Array.isArray(entries) ? entries : [entries];
+  if (list.length === 1) {
+    return postToSheetScript(webhookUrl, {
+      action: 'upsert',
+      entry: toGoogleSheetPayload(list[0]),
+    });
+  }
+  return postToSheetScript(webhookUrl, {
+    action: 'sync_all',
+    entries: list.map(toGoogleSheetPayload),
+  });
+}
+
+export async function syncDeleteFromGoogleSheet(
+  webhookUrl: string,
+  entryId: string
+): Promise<{ ok: boolean; error?: string }> {
+  return postToSheetScript(webhookUrl, {
+    action: 'delete',
+    id: entryId,
+  });
+}
+
+export async function pullFromGoogleSheet(
+  webhookUrl: string
+): Promise<{ ok: boolean; entries?: FinanceEntry[]; error?: string }> {
+  if (!isValidHttpsUrl(webhookUrl)) {
+    return { ok: false, error: 'Please enter a valid https:// Google Apps Script URL.' };
+  }
+
+  try {
+    const sep = webhookUrl.includes('?') ? '&' : '?';
+    const res = await fetch(`${webhookUrl.trim()}${sep}action=pull&_t=${Date.now()}`, {
+      method: 'GET',
+      redirect: 'follow',
+    });
+
+    if (!res.ok) {
+      return { ok: false, error: `Sheet returned HTTP ${res.status}` };
+    }
+
+    const data = (await res.json()) as {
+      status?: string;
+      rows?: Array<Partial<GoogleSheetRowPayload>>;
+    };
+
+    if (!data || !Array.isArray(data.rows)) {
+      return {
+        ok: false,
+        error: 'Old script version detected on Sheet. Re-paste & deploy the updated 2-Way Sync script.',
+      };
+    }
+
+    const entries: FinanceEntry[] = data.rows.map((r, idx) => {
+      const validType =
+        r.Type === 'Cash In' || r.Type === 'Expense' || r.Type === 'Transfer'
+          ? r.Type
+          : 'Expense';
+      const validMode = r.Payment_Mode === 'Online' ? 'Online' : 'Cash';
+      return {
+        id: String(r.Entry_ID || `sheet-row-${idx}`),
+        Date: String(r.Date || getTodayISO()).slice(0, 10),
+        Type: validType,
+        Category: String(r.Category || 'Staff & General'),
+        Description: String(r.Description || ''),
+        Amount: Number(r.Amount) || 0,
+        Account: String(r.Account || ''),
+        From_Account: String(r.From_Account || ''),
+        To_Account: String(r.To_Account || ''),
+        Payment_Mode: validMode,
+        Created_At: String(r.Created_At || new Date().toISOString()),
+        syncStatus: 'synced',
+      };
+    });
+
+    return { ok: true, entries };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to fetch from Google Sheet.',
     };
   }
 }
