@@ -209,10 +209,10 @@ export function SheetsModal({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Google Apps Script Setup (2-Minute Setup)
+                  Auto-Creating Google Apps Script · अपने-आप शीट बनाने वाली स्क्रिप्ट
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Columns: Date, Type, Category, Description, Amount, Account, From_Account, To_Account, Payment_Mode, Created_At
+                  Automatically creates 4 sheets: Transactions, Account_Summary, Category_Summary &amp; Monthly_Summary
                 </p>
               </div>
               <button
@@ -235,12 +235,12 @@ export function SheetsModal({
             </div>
 
             <ol className="text-xs text-slate-600 space-y-1 list-decimal list-inside">
-              <li>Open your Google Sheet → Extensions → Apps Script.</li>
+              <li>Create a blank Google Sheet → Extensions → Apps Script (कोई भी टैब या हेडिंग खुद बनाने की ज़रूरत नहीं).</li>
               <li>Paste the code below, click Deploy → New deployment → Web app.</li>
-              <li>Set Access to &quot;Anyone&quot;, deploy, and paste the Web App URL above.</li>
+              <li>Set Access to &quot;Anyone&quot;, deploy, paste the Web App URL above, and click Sync — सारी Sheets अपने-आप बन जाएंगी!</li>
             </ol>
 
-            <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-xs overflow-x-auto font-mono-num leading-relaxed">
+            <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-xs overflow-x-auto font-mono-num leading-relaxed max-h-64">
               <code>{GOOGLE_APPS_SCRIPT_TEMPLATE}</code>
             </pre>
           </div>

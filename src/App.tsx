@@ -5,6 +5,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Header } from './components/Header';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { QuickEntryForm } from './components/QuickEntryForm';
 import { RecordsSection } from './components/RecordsSection';
 import { SheetsModal } from './components/SheetsModal';
@@ -192,6 +194,8 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6 sm:space-y-8">
+        <PWAInstallButton variant="banner" />
+
         {/* Live Top Summary Dashboard */}
         <SummaryDashboard
           totalCashIn={summary.totalCashIn}
@@ -254,6 +258,8 @@ export default function App() {
         onLoadSampleData={handleLoadSampleData}
         onClearAllData={handleClearAllData}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }

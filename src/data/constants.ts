@@ -253,33 +253,279 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
   },
 ];
 
-export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  var headers = ['Date', 'Type', 'Category', 'Description', 'Amount', 'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At'];
-  
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(headers);
-  }
-  
-  var data = JSON.parse(e.postData.contents);
-  var rows = Array.isArray(data) ? data : [data];
-  
-  rows.forEach(function(item) {
-    sheet.appendRow([
-      item.Date || '',
-      item.Type || '',
-      item.Category || '',
-      item.Description || '',
-      Number(item.Amount) || 0,
-      item.Account || '',
-      item.From_Account || '',
-      item.To_Account || '',
-      item.Payment_Mode || '',
-      item.Created_At || ''
-    ]);
-  });
-  
+export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// EVS PUBLIC SCHOOL — Auto-Creating Google Sheets Script
+// कोई भी Sheet खुद बनाने की ज़रूरत नहीं — यह Script सारी Sheets अपने-आप बना देगी!
+
+var TX_SHEET = 'Transactions';
+var ACC_SHEET = 'Account_Summary';
+var CAT_SHEET = 'Category_Summary';
+var MON_SHEET = 'Monthly_Summary';
+
+var TX_HEADERS = [
+  'Date', 'Type', 'Category', 'Description', 'Amount',
+  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At'
+];
+
+var DEFAULT_PERSONS = ['School Cash', 'Online / Bank', 'Salik', 'Mujahir Sir'];
+var DEFAULT_CATEGORIES = [
+  'Construction & Hardware',
+  'Electrical & Electronics',
+  'Printing & Publicity',
+  'Ground & Maintenance',
+  'Legal & Office',
+  'Refreshment & Guests',
+  'Staff & General',
+  'School Fund & Fees'
+];
+
+// Manual run or browser test: automatically creates all sheets
+function setupSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAllSheets_(ss);
+  rebuildMonthlySummary_(ss);
+}
+
+function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAllSheets_(ss);
+  rebuildMonthlySummary_(ss);
   return ContentService
-    .createTextOutput(JSON.stringify({ status: 'ok', count: rows.length }))
+    .createTextOutput(JSON.stringify({
+      status: 'ok',
+      message: 'EVS Public School sheets are auto-created and ready!'
+    }))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var txSheet = ensureAllSheets_(ss);
+
+    var data = JSON.parse(e.postData.contents);
+    var rows = Array.isArray(data) ? data : [data];
+
+    // Build existing keys to avoid duplicate rows on Sync All
+    var existingKeys = {};
+    var lastRow = txSheet.getLastRow();
+    if (lastRow > 1) {
+      var existing = txSheet.getRange(2, 1, lastRow - 1, 10).getValues();
+      existing.forEach(function(r) {
+        var key = [r[0], r[1], r[3], Number(r[4]) || 0, r[9]].join('|');
+        existingKeys[key] = true;
+      });
+    }
+
+    var appended = 0;
+    var extraAccounts = [];
+    var extraCategories = [];
+
+    rows.forEach(function(item) {
+      var key = [
+        item.Date || '',
+        item.Type || '',
+        item.Description || '',
+        Number(item.Amount) || 0,
+        item.Created_At || ''
+      ].join('|');
+
+      if (existingKeys[key]) return;
+      existingKeys[key] = true;
+
+      txSheet.appendRow([
+        item.Date || '',
+        item.Type || '',
+        item.Category || '',
+        item.Description || '',
+        Number(item.Amount) || 0,
+        item.Account || '',
+        item.From_Account || '',
+        item.To_Account || '',
+        item.Payment_Mode || '',
+        item.Created_At || ''
+      ]);
+      appended++;
+
+      [item.Account, item.From_Account, item.To_Account].forEach(function(a) {
+        if (a && extraAccounts.indexOf(a) === -1) extraAccounts.push(a);
+      });
+      if (item.Category && item.Category !== 'Transfer / Settlement' && extraCategories.indexOf(item.Category) === -1) {
+        extraCategories.push(item.Category);
+      }
+    });
+
+    // Format Amount column as INR
+    if (txSheet.getLastRow() > 1) {
+      txSheet.getRange(2, 5, txSheet.getLastRow() - 1, 1).setNumberFormat('₹#,##0');
+    }
+
+    syncAccountSummaryRows_(ss, extraAccounts);
+    syncCategorySummaryRows_(ss, extraCategories);
+    rebuildMonthlySummary_(ss);
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'ok', appended: appended }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ensureAllSheets_(ss) {
+  // 1. Transactions Sheet (reuse blank Sheet1 if present)
+  var txSheet = ss.getSheetByName(TX_SHEET);
+  if (!txSheet) {
+    var sheet1 = ss.getSheetByName('Sheet1');
+    if (sheet1 && sheet1.getLastRow() === 0) {
+      sheet1.setName(TX_SHEET);
+      txSheet = sheet1;
+    } else {
+      txSheet = ss.insertSheet(TX_SHEET);
+    }
+  }
+  if (txSheet.getLastRow() === 0) {
+    txSheet.appendRow(TX_HEADERS);
+    styleHeader_(txSheet, TX_HEADERS.length);
+  }
+
+  // 2. Account_Summary Sheet
+  var accSheet = ss.getSheetByName(ACC_SHEET);
+  if (!accSheet) {
+    accSheet = ss.insertSheet(ACC_SHEET);
+    accSheet.getRange('A1:B1').setValues([['EVS PUBLIC SCHOOL — OVERVIEW', 'AMOUNT (INR)']]);
+    styleHeader_(accSheet, 2);
+    accSheet.getRange('A2:B4').setValues([
+      ['Total Cash In (कुल आमद)', '=SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!E:E)'],
+      ['Total Expense (कुल खर्च)', '=SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!E:E)'],
+      ['Net School Balance (कुल शेष)', '=B2-B3']
+    ]);
+    accSheet.getRange('B2:B4').setNumberFormat('₹#,##0').setFontWeight('bold');
+
+    var accHeaders = ['Account / Person', 'Cash In', 'Transfer In', 'Expense', 'Transfer Out', 'Current Balance'];
+    accSheet.getRange(6, 1, 1, accHeaders.length).setValues([accHeaders]);
+    accSheet.getRange(6, 1, 1, accHeaders.length)
+      .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
+    accSheet.setFrozenRows(6);
+  }
+  syncAccountSummaryRows_(ss, []);
+
+  // 3. Category_Summary Sheet
+  var catSheet = ss.getSheetByName(CAT_SHEET);
+  if (!catSheet) {
+    catSheet = ss.insertSheet(CAT_SHEET);
+    var catHeaders = ['Category', 'Total Expense', 'Total Cash In', 'Entries Count'];
+    catSheet.appendRow(catHeaders);
+    styleHeader_(catSheet, catHeaders.length);
+  }
+  syncCategorySummaryRows_(ss, []);
+
+  // 4. Monthly_Summary Sheet
+  var monSheet = ss.getSheetByName(MON_SHEET);
+  if (!monSheet) {
+    monSheet = ss.insertSheet(MON_SHEET);
+    var monHeaders = ['Month (YYYY-MM)', 'Cash In', 'Expense', 'Net Balance', 'Entries'];
+    monSheet.appendRow(monHeaders);
+    styleHeader_(monSheet, monHeaders.length);
+  }
+
+  return txSheet;
+}
+
+function syncAccountSummaryRows_(ss, extraAccounts) {
+  var accSheet = ss.getSheetByName(ACC_SHEET);
+  if (!accSheet) return;
+  var existing = {};
+  var lastRow = accSheet.getLastRow();
+  if (lastRow >= 7) {
+    accSheet.getRange(7, 1, lastRow - 6, 1).getValues().forEach(function(r) {
+      if (r[0]) existing[String(r[0]).trim()] = true;
+    });
+  }
+  var all = DEFAULT_PERSONS.concat(extraAccounts || []);
+  all.forEach(function(name) {
+    if (!name || existing[name]) return;
+    existing[name] = true;
+    var row = Math.max(accSheet.getLastRow() + 1, 7);
+    accSheet.getRange(row, 1, 1, 6).setValues([[
+      name,
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!F:F,A' + row + ')',
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Transfer",' + TX_SHEET + '!H:H,A' + row + ')',
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!F:F,A' + row + ')',
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Transfer",' + TX_SHEET + '!G:G,A' + row + ')',
+      '=(B' + row + '+C' + row + ')-(D' + row + '+E' + row + ')'
+    ]]);
+    accSheet.getRange(row, 2, 1, 5).setNumberFormat('₹#,##0');
+    accSheet.getRange(row, 6).setFontWeight('bold');
+  });
+}
+
+function syncCategorySummaryRows_(ss, extraCategories) {
+  var catSheet = ss.getSheetByName(CAT_SHEET);
+  if (!catSheet) return;
+  var existing = {};
+  var lastRow = catSheet.getLastRow();
+  if (lastRow >= 2) {
+    catSheet.getRange(2, 1, lastRow - 1, 1).getValues().forEach(function(r) {
+      if (r[0]) existing[String(r[0]).trim()] = true;
+    });
+  }
+  var all = DEFAULT_CATEGORIES.concat(extraCategories || []);
+  all.forEach(function(cat) {
+    if (!cat || existing[cat]) return;
+    existing[cat] = true;
+    var row = catSheet.getLastRow() + 1;
+    catSheet.getRange(row, 1, 1, 4).setValues([[
+      cat,
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,A' + row + ')',
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,A' + row + ')',
+      '=COUNTIF(' + TX_SHEET + '!C:C,A' + row + ')'
+    ]]);
+    catSheet.getRange(row, 2, 1, 2).setNumberFormat('₹#,##0');
+  });
+}
+
+function rebuildMonthlySummary_(ss) {
+  var txSheet = ss.getSheetByName(TX_SHEET);
+  var monSheet = ss.getSheetByName(MON_SHEET);
+  if (!txSheet || !monSheet) return;
+
+  var lastRow = txSheet.getLastRow();
+  if (monSheet.getLastRow() > 1) {
+    monSheet.getRange(2, 1, monSheet.getLastRow() - 1, 5).clearContent();
+  }
+  if (lastRow <= 1) return;
+
+  var rows = txSheet.getRange(2, 1, lastRow - 1, 5).getValues();
+  var map = {};
+  rows.forEach(function(r) {
+    var d = r[0] instanceof Date
+      ? Utilities.formatDate(r[0], Session.getScriptTimeZone(), 'yyyy-MM')
+      : String(r[0]).slice(0, 7);
+    if (!d) return;
+    if (!map[d]) map[d] = { inAmt: 0, outAmt: 0, count: 0 };
+    var amt = Number(r[4]) || 0;
+    if (r[1] === 'Cash In') map[d].inAmt += amt;
+    if (r[1] === 'Expense') map[d].outAmt += amt;
+    map[d].count++;
+  });
+
+  var months = Object.keys(map).sort().reverse();
+  if (months.length === 0) return;
+
+  var out = months.map(function(m) {
+    var s = map[m];
+    return [m, s.inAmt, s.outAmt, s.inAmt - s.outAmt, s.count];
+  });
+  monSheet.getRange(2, 1, out.length, 5).setValues(out);
+  monSheet.getRange(2, 2, out.length, 3).setNumberFormat('₹#,##0');
+}
+
+function styleHeader_(sheet, cols) {
+  sheet.setFrozenRows(1);
+  sheet.getRange(1, 1, 1, cols)
+    .setBackground('#0F5132')
+    .setFontColor('#FFFFFF')
+    .setFontWeight('bold');
 }`;
