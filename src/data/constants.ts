@@ -79,12 +79,22 @@ export const CATEGORIES: CategoryOption[] = [
     shortHi: 'स्कूल फंड / फीस',
     forTypes: ['Cash In'],
   },
+  {
+    id: 'Partner Investment',
+    en: 'Partner Investment',
+    hi: 'पार्टनर निवेश (पार्टनर द्वारा लगाया पैसा)',
+    shortEn: 'Partner Investment',
+    shortHi: 'पार्टनर निवेश',
+    forTypes: ['Cash In'],
+  },
 ];
 
 export const TRANSFER_CATEGORY = 'Transfer / Settlement';
+export const PARTNER_INVESTMENT_CATEGORY = 'Partner Investment';
 
 export const QUICK_DESCRIPTIONS: Record<string, string[]> = {
   'Cash In': [
+    'Partner Capital Investment',
     'School Fund Deposit',
     'Student Fees Collection',
     'Management Contribution',
@@ -115,14 +125,28 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
     id: 'evs-sample-1',
     Date: getRecentDate(6),
     Type: 'Cash In',
-    Category: 'School Fund & Fees',
-    Description: 'Opening School Building & Operations Fund',
-    Amount: 150000,
+    Category: PARTNER_INVESTMENT_CATEGORY,
+    Description: 'Opening Building & Setup Capital — Salik',
+    Amount: 90000,
     Account: 'Online / Bank',
-    From_Account: '',
+    From_Account: 'Salik',
     To_Account: '',
     Payment_Mode: 'Online',
     Created_At: new Date(Date.now() - 6 * 86400000).toISOString(),
+    syncStatus: 'local',
+  },
+  {
+    id: 'evs-sample-1b',
+    Date: getRecentDate(6),
+    Type: 'Cash In',
+    Category: PARTNER_INVESTMENT_CATEGORY,
+    Description: 'Opening Building & Setup Capital — Mujahir Sir',
+    Amount: 60000,
+    Account: 'Online / Bank',
+    From_Account: 'Mujahir Sir',
+    To_Account: '',
+    Payment_Mode: 'Online',
+    Created_At: new Date(Date.now() - 6 * 86400000 + 1800000).toISOString(),
     syncStatus: 'local',
   },
   {
@@ -260,6 +284,7 @@ var TX_SHEET = 'Transactions';
 var ACC_SHEET = 'Account_Summary';
 var CAT_SHEET = 'Category_Summary';
 var MON_SHEET = 'Monthly_Summary';
+var PARTNER_SHEET = 'Partner_Investment';
 
 var TX_HEADERS = [
   'Date', 'Type', 'Category', 'Description', 'Amount',
@@ -267,6 +292,7 @@ var TX_HEADERS = [
 ];
 
 var DEFAULT_PERSONS = ['School Cash', 'Online / Bank', 'Salik', 'Mujahir Sir'];
+var DEFAULT_PARTNERS = ['Salik', 'Mujahir Sir'];
 var DEFAULT_CATEGORIES = [
   'Construction & Hardware',
   'Electrical & Electronics',
@@ -275,7 +301,8 @@ var DEFAULT_CATEGORIES = [
   'Legal & Office',
   'Refreshment & Guests',
   'Staff & General',
-  'School Fund & Fees'
+  'School Fund & Fees',
+  'Partner Investment'
 ];
 
 function setupSheets() {
@@ -296,6 +323,7 @@ function doGet(e) {
     var rows = [];
     var extraAccounts = [];
     var extraCategories = [];
+    var extraPartners = [];
 
     if (lastRow > 1) {
       var values = txSheet.getRange(2, 1, lastRow - 1, 11).getValues();
@@ -348,6 +376,12 @@ function doGet(e) {
         if (catVal && catVal !== 'Transfer / Settlement' && extraCategories.indexOf(catVal) === -1) {
           extraCategories.push(catVal);
         }
+        if (typeVal === 'Cash In' && catVal === 'Partner Investment') {
+          var pName = fromVal || accVal;
+          if (pName && pName !== 'School Cash' && pName !== 'Online / Bank' && extraPartners.indexOf(pName) === -1) {
+            extraPartners.push(pName);
+          }
+        }
 
         rows.push({
           Date: dateStr,
@@ -371,6 +405,7 @@ function doGet(e) {
 
     syncAccountSummaryRows_(ss, extraAccounts);
     syncCategorySummaryRows_(ss, extraCategories);
+    syncPartnerSheetRows_(ss, extraPartners);
     rebuildMonthlySummary_(ss);
 
     return ContentService
@@ -411,6 +446,7 @@ function doPost(e) {
     var idToRow = buildIdRowMap_(txSheet);
     var extraAccounts = [];
     var extraCategories = [];
+    var extraPartners = [];
 
     items.forEach(function(item) {
       var id = String(item.Entry_ID || item.id || '').trim();
@@ -441,6 +477,12 @@ function doPost(e) {
       if (item.Category && item.Category !== 'Transfer / Settlement' && extraCategories.indexOf(item.Category) === -1) {
         extraCategories.push(item.Category);
       }
+      if (item.Type === 'Cash In' && item.Category === 'Partner Investment') {
+        var pName = String(item.From_Account || item.Account || '').trim();
+        if (pName && pName !== 'School Cash' && pName !== 'Online / Bank' && extraPartners.indexOf(pName) === -1) {
+          extraPartners.push(pName);
+        }
+      }
     });
 
     if (txSheet.getLastRow() > 1) {
@@ -449,6 +491,7 @@ function doPost(e) {
 
     syncAccountSummaryRows_(ss, extraAccounts);
     syncCategorySummaryRows_(ss, extraCategories);
+    syncPartnerSheetRows_(ss, extraPartners);
     rebuildMonthlySummary_(ss);
 
     return jsonOut_({ status: 'ok', count: items.length });
@@ -536,6 +579,25 @@ function ensureAllSheets_(ss) {
     styleHeader_(monSheet, monHeaders.length);
   }
 
+  var partnerSheet = ss.getSheetByName(PARTNER_SHEET);
+  if (!partnerSheet) {
+    partnerSheet = ss.insertSheet(PARTNER_SHEET);
+    partnerSheet.getRange('A1:B1').setValues([['EVS PUBLIC SCHOOL — PARTNER INVESTMENT', 'TOTAL (INR)']]);
+    styleHeader_(partnerSheet, 2);
+    partnerSheet.getRange('A2:B2').setValues([[
+      'Total Partner Capital (कुल पार्टनर निवेश)',
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment")'
+    ]]);
+    partnerSheet.getRange('B2').setNumberFormat('₹#,##0').setFontWeight('bold');
+
+    var partnerHeaders = ['Partner Name', 'Total Invested (₹)', 'Share (%)', 'Entries', 'Equal Share Diff'];
+    partnerSheet.getRange(4, 1, 1, partnerHeaders.length).setValues([partnerHeaders]);
+    partnerSheet.getRange(4, 1, 1, partnerHeaders.length)
+      .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
+    partnerSheet.setFrozenRows(4);
+  }
+  syncPartnerSheetRows_(ss, []);
+
   return txSheet;
 }
 
@@ -589,6 +651,40 @@ function syncCategorySummaryRows_(ss, extraCategories) {
       '=COUNTIF(' + TX_SHEET + '!C:C,A' + row + ')'
     ]]);
     catSheet.getRange(row, 2, 1, 2).setNumberFormat('₹#,##0');
+  });
+}
+
+function syncPartnerSheetRows_(ss, extraPartners) {
+  var partnerSheet = ss.getSheetByName(PARTNER_SHEET);
+  if (!partnerSheet) return;
+  var existing = {};
+  var lastRow = partnerSheet.getLastRow();
+  if (lastRow >= 5) {
+    partnerSheet.getRange(5, 1, lastRow - 4, 1).getValues().forEach(function(r) {
+      if (r[0]) existing[String(r[0]).trim()] = true;
+    });
+  }
+  var all = DEFAULT_PARTNERS.concat(extraPartners || []);
+  all.forEach(function(partner) {
+    if (!partner || existing[partner]) return;
+    existing[partner] = true;
+    var row = Math.max(partnerSheet.getLastRow() + 1, 5);
+    var investedFormula =
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
+      '+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
+    var countFormula =
+      '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
+      '+COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
+    partnerSheet.getRange(row, 1, 1, 5).setValues([[
+      partner,
+      investedFormula,
+      '=IF($B$2>0,B' + row + '/$B$2,0)',
+      countFormula,
+      '=IF(COUNTA($A$5:$A$50)>0,B' + row + '-($B$2/COUNTA($A$5:$A$50)),0)'
+    ]]);
+    partnerSheet.getRange(row, 2).setNumberFormat('₹#,##0').setFontWeight('bold');
+    partnerSheet.getRange(row, 3).setNumberFormat('0.0%').setFontWeight('bold');
+    partnerSheet.getRange(row, 5).setNumberFormat('+₹#,##0;-₹#,##0;₹0');
   });
 }
 

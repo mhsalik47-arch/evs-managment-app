@@ -1,5 +1,5 @@
-import { ArrowDownLeft, ArrowUpRight, Landmark, RefreshCw, Users, Wallet } from 'lucide-react';
-import { AccountSummary } from '../types/finance';
+import { ArrowDownLeft, ArrowUpRight, Landmark, PieChart, Plus, RefreshCw, Users, Wallet } from 'lucide-react';
+import { AccountSummary, PartnerShareItem } from '../types/finance';
 import { formatINR, getAccountHindi } from '../utils/finance';
 
 interface SummaryDashboardProps {
@@ -10,6 +10,8 @@ interface SummaryDashboardProps {
   schoolCashBal: number;
   schoolOnlineBal: number;
   accounts: AccountSummary[];
+  partnerTotalInvested: number;
+  partnerShares: PartnerShareItem[];
   selectedAccountFilter: string;
   onSelectAccountFilter: (accountName: string) => void;
   hasWebhook: boolean;
@@ -26,6 +28,8 @@ export function SummaryDashboard({
   schoolCashBal,
   schoolOnlineBal,
   accounts,
+  partnerTotalInvested,
+  partnerShares,
   selectedAccountFilter,
   onSelectAccountFilter,
   hasWebhook,
@@ -280,6 +284,106 @@ export function SummaryDashboard({
             );
           })}
         </div>
+      </div>
+
+      {/* Partner Investment Contribution (%) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <PieChart className="w-4 h-4 text-emerald-700" />
+              <span>Partner Investment Share · किस पार्टनर ने कितना पैसा लगाया (%)</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Total Partner Capital · कुल पार्टनर निवेश:{' '}
+              <strong className="font-mono-num text-slate-900">
+                {formatINR(partnerTotalInvested)}
+              </strong>
+            </p>
+          </div>
+
+          <a
+            href="#quick-entry"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:text-emerald-950 self-start sm:self-auto"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Partner Investment</span>
+          </a>
+        </div>
+
+        {partnerTotalInvested === 0 ? (
+          <div className="py-4 px-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
+            No partner investment entries yet. Choose <strong>Cash In → Partner Investment</strong> in Quick Entry to track each partner&apos;s % share.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {partnerShares.map((item) => {
+              const isSelected = selectedAccountFilter === item.partner;
+              const diffRounded = Math.round(item.settlementDiff);
+
+              return (
+                <button
+                  key={item.partner}
+                  type="button"
+                  onClick={() =>
+                    onSelectAccountFilter(isSelected ? 'ALL' : item.partner)
+                  }
+                  className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-emerald-50/40 border-emerald-700 ring-1 ring-emerald-700'
+                      : 'bg-slate-50/60 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {item.partner}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {getAccountHindi(item.partner)} · {item.entryCount} {item.entryCount === 1 ? 'entry' : 'entries'}
+                      </p>
+                    </div>
+                    <span className="text-lg font-bold font-mono-num text-emerald-800 shrink-0">
+                      {item.percentage}%
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-700 rounded-full transition-all"
+                      style={{
+                        width: `${item.investedAmount > 0 ? Math.max(item.percentage, 3) : 0}%`,
+                      }}
+                    />
+                  </div>
+
+                  <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono-num font-bold text-slate-900">
+                      {formatINR(item.investedAmount)}
+                    </span>
+                    {partnerShares.length > 1 && (
+                      <span
+                        className={`font-mono-num text-[11px] font-medium ${
+                          diffRounded > 0
+                            ? 'text-emerald-700'
+                            : diffRounded < 0
+                              ? 'text-amber-700'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {diffRounded > 0
+                          ? `+${formatINR(diffRounded)} extra`
+                          : diffRounded < 0
+                            ? `${formatINR(diffRounded)} short`
+                            : 'Equal share'}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );

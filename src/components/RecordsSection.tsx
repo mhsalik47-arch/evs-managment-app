@@ -9,10 +9,15 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { CATEGORIES, TRANSFER_CATEGORY } from '../data/constants';
+import {
+  CATEGORIES,
+  PARTNER_INVESTMENT_CATEGORY,
+  TRANSFER_CATEGORY,
+} from '../data/constants';
 import { AccountSummary, EntryType, FinanceEntry } from '../types/finance';
 import {
   calculateCategoryBreakdown,
+  calculatePartnerShares,
   exportEntriesToCsv,
   formatDateDisplay,
   formatINR,
@@ -32,7 +37,7 @@ interface RecordsSectionProps {
   onDeleteEntry: (id: string) => void;
 }
 
-type ActiveTab = 'records' | 'person-ledger' | 'category-split';
+type ActiveTab = 'records' | 'person-ledger' | 'partner-share' | 'category-split';
 
 export function RecordsSection({
   entries,
@@ -139,6 +144,14 @@ export function RecordsSection({
     [filteredEntries, breakdownType]
   );
 
+  const partnerBreakdown = useMemo(() => {
+    const monthScoped =
+      monthFilter === 'ALL'
+        ? entries
+        : entries.filter((e) => getMonthKey(e.Date) === monthFilter);
+    return calculatePartnerShares(monthScoped, accounts);
+  }, [entries, accounts, monthFilter]);
+
   const totalBreakdownAmount = useMemo(
     () => categoryBreakdown.reduce((sum, item) => sum + item.amount, 0),
     [categoryBreakdown]
@@ -169,46 +182,59 @@ export function RecordsSection({
         <div
           role="tablist"
           aria-label="Ledger Views"
-          className="inline-flex items-center p-1 bg-slate-100 rounded-xl self-start"
+          className="inline-flex items-center p-1 bg-slate-100 rounded-xl self-start max-w-full overflow-x-auto"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'records'}
             onClick={() => setActiveTab('records')}
-            className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'records'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Records · रिकॉर्ड्स ({filteredEntries.length})
+            Records ({filteredEntries.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'partner-share'}
+            onClick={() => setActiveTab('partner-share')}
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'partner-share'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Partner % · पार्टनर
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'person-ledger'}
             onClick={() => setActiveTab('person-ledger')}
-            className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'person-ledger'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Person Ledger · व्यक्ति-वार
+            Person Ledger
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'category-split'}
             onClick={() => setActiveTab('category-split')}
-            className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'category-split'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Category Split · मद-वार
+            Category Split
           </button>
         </div>
 
@@ -224,7 +250,7 @@ export function RecordsSection({
       </div>
 
       {/* Search & Filters Toolbar (Visible in Records & Category Split) */}
-      {activeTab !== 'person-ledger' && (
+      {(activeTab === 'records' || activeTab === 'category-split') && (
         <div className="p-4 sm:px-5 bg-slate-50/70 border-b border-slate-200 space-y-3">
           {/* Search Input */}
           <div className="relative">
@@ -358,7 +384,11 @@ export function RecordsSection({
                 const accountDisplay =
                   entry.Type === 'Transfer'
                     ? `${entry.From_Account} → ${entry.To_Account}`
-                    : entry.Account;
+                    : entry.Type === 'Cash In' &&
+                        entry.Category === PARTNER_INVESTMENT_CATEGORY &&
+                        entry.From_Account
+                      ? `By ${entry.From_Account} → ${entry.Account}`
+                      : entry.Account;
 
                 return (
                   <div
@@ -561,6 +591,120 @@ export function RecordsSection({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* TAB 2B: PARTNER INVESTMENT SHARE (%) */}
+      {activeTab === 'partner-share' && (
+        <div id="breakdown" className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Partner Investment &amp; Share (%) · पार्टनर निवेश व हिस्सेदारी
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Total Invested ({monthFilter === 'ALL' ? 'All Time' : formatMonthLabel(monthFilter)}):{' '}
+                <strong className="font-mono-num text-slate-900">
+                  {formatINR(partnerBreakdown.totalInvested)}
+                </strong>
+              </p>
+            </div>
+
+            <select
+              aria-label="Filter Partner Share by Month"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-700 self-start sm:self-auto"
+            >
+              <option value="ALL">All Months · सभी महीने</option>
+              {availableMonths.map((m) => (
+                <option key={m} value={m}>
+                  {formatMonthLabel(m)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {partnerBreakdown.totalInvested === 0 ? (
+            <div className="py-8 text-center text-sm text-slate-500 border border-slate-200 rounded-xl bg-slate-50">
+              No Partner Investment entries for this period. Select <strong>Cash In → Partner Investment</strong> in Quick Entry to log partner capital.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-left border-collapse min-w-[560px]">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4">Partner · पार्टनर</th>
+                    <th className="py-3 px-3 text-right">Invested · लगाया पैसा</th>
+                    <th className="py-3 px-3 text-right">Share % · हिस्सा</th>
+                    <th className="py-3 px-3 text-right">Equal Share Diff · अंतर</th>
+                    <th className="py-3 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {partnerBreakdown.partners.map((p) => {
+                    const diff = Math.round(p.settlementDiff);
+                    return (
+                      <tr key={p.partner} className="hover:bg-slate-50/80">
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-900">{p.partner}</div>
+                          <div className="text-xs text-slate-500">
+                            {getAccountHindi(p.partner)} · {p.entryCount} {p.entryCount === 1 ? 'entry' : 'entries'}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900">
+                          {formatINR(p.investedAmount)}
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          <div className="inline-flex flex-col items-end gap-1 min-w-[84px]">
+                            <span className="font-mono-num font-bold text-emerald-800">
+                              {p.percentage}%
+                            </span>
+                            <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-700 rounded-full"
+                                style={{
+                                  width: `${p.investedAmount > 0 ? Math.max(p.percentage, 4) : 0}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td
+                          className={`py-3 px-3 text-right font-mono-num text-xs font-semibold ${
+                            diff > 0
+                              ? 'text-emerald-700'
+                              : diff < 0
+                                ? 'text-amber-700'
+                                : 'text-slate-500'
+                          }`}
+                        >
+                          {diff > 0
+                            ? `+${formatINR(diff)}`
+                            : diff < 0
+                              ? formatINR(diff)
+                              : '₹0'}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCategoryFilter(PARTNER_INVESTMENT_CATEGORY);
+                              onSelectAccountFilter(p.partner);
+                              setActiveTab('records');
+                            }}
+                            className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
+                          >
+                            View Entries
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

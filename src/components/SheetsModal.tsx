@@ -254,7 +254,7 @@ export function SheetsModal({
                   2-Way Sync Google Apps Script · दोनों तरफ सिंक वाली स्क्रिप्ट
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Auto-creates Transactions, Account_Summary, Category_Summary &amp; Monthly_Summary + syncs edits &amp; deletes both ways
+                  Auto-creates Transactions, Account_Summary, Partner_Investment, Category_Summary &amp; Monthly_Summary + syncs edits &amp; deletes both ways
                 </p>
               </div>
               <button

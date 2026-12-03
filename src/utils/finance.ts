@@ -2,6 +2,7 @@ import {
   ACCOUNT_LABELS_HI,
   CATEGORIES,
   DEFAULT_ACCOUNTS,
+  PARTNER_INVESTMENT_CATEGORY,
   TRANSFER_CATEGORY,
 } from '../data/constants';
 import {
@@ -9,6 +10,7 @@ import {
   CategoryBreakdownItem,
   FinanceEntry,
   GoogleSheetRowPayload,
+  PartnerShareItem,
 } from '../types/finance';
 
 export function formatINR(amount: number): string {
@@ -167,6 +169,57 @@ export function calculateCategoryBreakdown(
       count: stats.count,
     }))
     .sort((a, b) => b.amount - a.amount);
+}
+
+export function calculatePartnerShares(
+  entries: FinanceEntry[],
+  knownAccounts: string[]
+): { totalInvested: number; partners: PartnerShareItem[] } {
+  const investmentEntries = entries.filter(
+    (e) => e.Type === 'Cash In' && e.Category === PARTNER_INVESTMENT_CATEGORY
+  );
+
+  const statsMap = new Map<string, { amount: number; count: number }>();
+
+  // Always seed person accounts (Salik, Mujahir Sir, + custom added persons)
+  knownAccounts.forEach((acc) => {
+    const clean = acc.trim();
+    if (clean && clean !== 'School Cash' && clean !== 'Online / Bank') {
+      statsMap.set(clean, { amount: 0, count: 0 });
+    }
+  });
+
+  let totalInvested = 0;
+
+  for (const entry of investmentEntries) {
+    const partnerName = (entry.From_Account || entry.Account || '').trim();
+    if (!partnerName) continue;
+    const amt = Number(entry.Amount) || 0;
+    totalInvested += amt;
+    const current = statsMap.get(partnerName) || { amount: 0, count: 0 };
+    current.amount += amt;
+    current.count += 1;
+    statsMap.set(partnerName, current);
+  }
+
+  const partnerCount = statsMap.size;
+  const equalTargetAmount = partnerCount > 0 ? totalInvested / partnerCount : 0;
+
+  const partners: PartnerShareItem[] = Array.from(statsMap.entries())
+    .map(([partner, stats]) => ({
+      partner,
+      investedAmount: stats.amount,
+      percentage:
+        totalInvested > 0
+          ? Math.round((stats.amount / totalInvested) * 1000) / 10
+          : 0,
+      entryCount: stats.count,
+      equalTargetAmount,
+      settlementDiff: stats.amount - equalTargetAmount,
+    }))
+    .sort((a, b) => b.investedAmount - a.investedAmount);
+
+  return { totalInvested, partners };
 }
 
 export function toGoogleSheetPayload(entry: FinanceEntry): GoogleSheetRowPayload {

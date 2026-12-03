@@ -15,6 +15,7 @@ import { DEFAULT_ACCOUNTS, SAMPLE_ENTRIES } from './data/constants';
 import { FinanceEntry, SheetSettings } from './types/finance';
 import {
   calculateFinancialSummary,
+  calculatePartnerShares,
   isValidHttpsUrl,
   pullFromGoogleSheet,
   syncDeleteFromGoogleSheet,
@@ -333,6 +334,11 @@ export default function App() {
     [entries, accounts]
   );
 
+  const partnerSummary = useMemo(
+    () => calculatePartnerShares(entries, accounts),
+    [entries, accounts]
+  );
+
   const handleAddAccount = (newName: string) => {
     const clean = newName.trim();
     if (!clean) return;
@@ -466,6 +472,8 @@ export default function App() {
           schoolCashBal={summary.schoolCashBal}
           schoolOnlineBal={summary.schoolOnlineBal}
           accounts={summary.accounts}
+          partnerTotalInvested={partnerSummary.totalInvested}
+          partnerShares={partnerSummary.partners}
           selectedAccountFilter={selectedAccountFilter}
           onSelectAccountFilter={setSelectedAccountFilter}
           hasWebhook={hasWebhook}

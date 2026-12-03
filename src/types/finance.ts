@@ -58,6 +58,15 @@ export interface CategoryBreakdownItem {
   count: number;
 }
 
+export interface PartnerShareItem {
+  partner: string;
+  investedAmount: number;
+  percentage: number;
+  entryCount: number;
+  equalTargetAmount: number;
+  settlementDiff: number;
+}
+
 export interface SheetSettings {
   webhookUrl: string;
   autoSync: boolean;
