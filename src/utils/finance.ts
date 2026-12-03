@@ -2,6 +2,8 @@ import {
   ACCOUNT_LABELS_HI,
   CATEGORIES,
   DEFAULT_ACCOUNTS,
+  LOAN_REPAID_CATEGORY,
+  LOAN_TAKEN_CATEGORY,
   PARTNER_INVESTMENT_CATEGORY,
   TRANSFER_CATEGORY,
 } from '../data/constants';
@@ -11,6 +13,9 @@ import {
   FinanceEntry,
   GoogleSheetRowPayload,
   PartnerShareItem,
+  UdharPartyKind,
+  UdharPartySummary,
+  UdharSummary,
 } from '../types/finance';
 
 export function formatINR(amount: number): string {
@@ -266,6 +271,102 @@ export function calculatePartnerShares(
   return { totalInvested, partners };
 }
 
+export function calculateUdharSummary(entries: FinanceEntry[]): UdharSummary {
+  const map = new Map<
+    string,
+    {
+      cashLoanTaken: number;
+      creditBillTaken: number;
+      totalRepaid: number;
+      entryCount: number;
+    }
+  >();
+
+  const ensureParty = (name: string) => {
+    const clean = name.trim();
+    if (!map.has(clean)) {
+      map.set(clean, {
+        cashLoanTaken: 0,
+        creditBillTaken: 0,
+        totalRepaid: 0,
+        entryCount: 0,
+      });
+    }
+    return map.get(clean)!;
+  };
+
+  let totalCashLoansTaken = 0;
+  let totalCreditBills = 0;
+  let totalRepaid = 0;
+
+  for (const entry of entries) {
+    const amt = Number(entry.Amount) || 0;
+    if (entry.Type === 'Cash In' && entry.Category === LOAN_TAKEN_CATEGORY) {
+      const party = (entry.From_Account || entry.Description || '').trim();
+      if (!party) continue;
+      const stats = ensureParty(party);
+      stats.cashLoanTaken += amt;
+      stats.entryCount += 1;
+      totalCashLoansTaken += amt;
+    } else if (entry.Type === 'Udhar') {
+      const party = (entry.From_Account || entry.Description || '').trim();
+      if (!party) continue;
+      const stats = ensureParty(party);
+      stats.creditBillTaken += amt;
+      stats.entryCount += 1;
+      totalCreditBills += amt;
+    } else if (
+      entry.Type === 'Expense' &&
+      entry.Category === LOAN_REPAID_CATEGORY
+    ) {
+      const party = (entry.To_Account || entry.Description || '').trim();
+      if (!party) continue;
+      const stats = ensureParty(party);
+      stats.totalRepaid += amt;
+      stats.entryCount += 1;
+      totalRepaid += amt;
+    }
+  }
+
+  const parties: UdharPartySummary[] = Array.from(map.entries())
+    .map(([party, stats]) => {
+      const totalTaken = stats.cashLoanTaken + stats.creditBillTaken;
+      const remaining = totalTaken - stats.totalRepaid;
+      let kind: UdharPartyKind = 'loan';
+      if (stats.cashLoanTaken > 0 && stats.creditBillTaken > 0) {
+        kind = 'mixed';
+      } else if (stats.creditBillTaken > 0) {
+        kind = 'credit';
+      }
+      return {
+        party,
+        kind,
+        cashLoanTaken: stats.cashLoanTaken,
+        creditBillTaken: stats.creditBillTaken,
+        totalTaken,
+        totalRepaid: stats.totalRepaid,
+        remaining,
+        entryCount: stats.entryCount,
+      };
+    })
+    .sort((a, b) => {
+      if (b.remaining !== a.remaining) return b.remaining - a.remaining;
+      return b.totalTaken - a.totalTaken;
+    });
+
+  const totalTaken = totalCashLoansTaken + totalCreditBills;
+  const totalRemaining = totalTaken - totalRepaid;
+
+  return {
+    totalCashLoansTaken,
+    totalCreditBills,
+    totalTaken,
+    totalRepaid,
+    totalRemaining,
+    parties,
+  };
+}
+
 export function toGoogleSheetPayload(entry: FinanceEntry): GoogleSheetRowPayload {
   return {
     Date: entry.Date,
@@ -376,7 +477,10 @@ export async function pullFromGoogleSheet(
 
     const entries: FinanceEntry[] = data.rows.map((r, idx) => {
       const validType =
-        r.Type === 'Cash In' || r.Type === 'Expense' || r.Type === 'Transfer'
+        r.Type === 'Cash In' ||
+        r.Type === 'Expense' ||
+        r.Type === 'Transfer' ||
+        r.Type === 'Udhar'
           ? r.Type
           : 'Expense';
       const validMode = r.Payment_Mode === 'Online' ? 'Online' : 'Cash';

@@ -1,27 +1,42 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
   CheckCircle2,
+  HandCoins,
   Plus,
   X,
 } from 'lucide-react';
 import {
   CATEGORIES,
   CATEGORY_QUICK_DESCRIPTIONS,
+  LOAN_REPAID_CATEGORY,
+  LOAN_TAKEN_CATEGORY,
   PARTNER_INVESTMENT_CATEGORY,
   QUICK_DESCRIPTIONS,
   TRANSFER_CATEGORY,
 } from '../data/constants';
-import { EntryType, FinanceEntry, PaymentMode } from '../types/finance';
-import { getAccountHindi, getTodayISO } from '../utils/finance';
+import {
+  EntryType,
+  FinanceEntry,
+  PaymentMode,
+  UdharPartySummary,
+  UdharRepayPrefill,
+} from '../types/finance';
+import { formatINR, getAccountHindi, getTodayISO } from '../utils/finance';
+
+type UdharSubMode = 'taken' | 'credit' | 'repaid';
 
 interface QuickEntryFormProps {
   accounts: string[];
+  udharParties: UdharPartySummary[];
+  repayPrefill: UdharRepayPrefill | null;
   onAddAccount: (newName: string) => void;
   onSaveEntry: (
-    data: Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>,
+    data:
+      | Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>
+      | Array<Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>>,
     editingId?: string
   ) => void;
   editingEntry: FinanceEntry | null;
@@ -30,6 +45,8 @@ interface QuickEntryFormProps {
 
 export function QuickEntryForm({
   accounts,
+  udharParties,
+  repayPrefill,
   onAddAccount,
   onSaveEntry,
   editingEntry,
@@ -40,6 +57,8 @@ export function QuickEntryForm({
   );
 
   const [entryType, setEntryType] = useState<EntryType>('Expense');
+  const [udharSubMode, setUdharSubMode] = useState<UdharSubMode>('taken');
+  const [udharParty, setUdharParty] = useState<string>('');
   const [date, setDate] = useState<string>(getTodayISO());
   const [amount, setAmount] = useState<string>('');
   const [category, setCategory] = useState<string>(CATEGORIES[0].en);
@@ -52,6 +71,7 @@ export function QuickEntryForm({
   const [fromAccount, setFromAccount] = useState<string>('Online / Bank');
   const [toAccount, setToAccount] = useState<string>('Salik');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
+  const [paidFromOwnPocket, setPaidFromOwnPocket] = useState<boolean>(false);
 
   const [showAddAccount, setShowAddAccount] = useState(false);
   const [newAccountName, setNewAccountName] = useState('');
@@ -60,13 +80,63 @@ export function QuickEntryForm({
 
   const isPartnerInvestment =
     entryType === 'Cash In' && category === PARTNER_INVESTMENT_CATEGORY;
+  const isPartnerExpense =
+    !editingEntry &&
+    (entryType === 'Expense' ||
+      (entryType === 'Udhar' && udharSubMode === 'repaid')) &&
+    account !== 'School Cash' &&
+    account !== 'Online / Bank';
+
+  const lastAppliedRepayNonceRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (
+      repayPrefill &&
+      !editingEntry &&
+      repayPrefill.nonce !== lastAppliedRepayNonceRef.current
+    ) {
+      lastAppliedRepayNonceRef.current = repayPrefill.nonce;
+      setEntryType('Udhar');
+      setUdharSubMode('repaid');
+      setUdharParty(repayPrefill.party);
+      if (repayPrefill.amount > 0) {
+        setAmount(String(Math.round(repayPrefill.amount)));
+      }
+      setDescription(`Udhar Return — ${repayPrefill.party}`);
+      setPaidFromOwnPocket(false);
+      setErrorMsg('');
+    }
+  }, [repayPrefill, editingEntry]);
 
   useEffect(() => {
     if (editingEntry) {
-      setEntryType(editingEntry.Type);
+      const isLoanTakenEdit =
+        editingEntry.Type === 'Cash In' &&
+        editingEntry.Category === LOAN_TAKEN_CATEGORY;
+      const isLoanRepaidEdit =
+        editingEntry.Type === 'Expense' &&
+        editingEntry.Category === LOAN_REPAID_CATEGORY;
+
+      if (editingEntry.Type === 'Udhar') {
+        setEntryType('Udhar');
+        setUdharSubMode('credit');
+        setUdharParty(editingEntry.From_Account || '');
+        setCategory(editingEntry.Category || CATEGORIES[0].en);
+      } else if (isLoanTakenEdit) {
+        setEntryType('Udhar');
+        setUdharSubMode('taken');
+        setUdharParty(editingEntry.From_Account || '');
+      } else if (isLoanRepaidEdit) {
+        setEntryType('Udhar');
+        setUdharSubMode('repaid');
+        setUdharParty(editingEntry.To_Account || '');
+      } else {
+        setEntryType(editingEntry.Type);
+        setCategory(editingEntry.Category || CATEGORIES[0].en);
+      }
+
       setDate(editingEntry.Date);
       setAmount(String(editingEntry.Amount));
-      setCategory(editingEntry.Category || CATEGORIES[0].en);
       setDescription(editingEntry.Description);
       setAccount(editingEntry.Account || accounts[0] || 'School Cash');
       if (
@@ -92,6 +162,7 @@ export function QuickEntryForm({
       setFromAccount(editingEntry.From_Account || 'Online / Bank');
       setToAccount(editingEntry.To_Account || 'Salik');
       setPaymentMode(editingEntry.Payment_Mode);
+      setPaidFromOwnPocket(false);
       setErrorMsg('');
     }
   }, [editingEntry, accounts]);
@@ -99,16 +170,25 @@ export function QuickEntryForm({
   const handleTypeChange = (type: EntryType) => {
     setEntryType(type);
     setErrorMsg('');
+    if (type !== 'Expense' && type !== 'Udhar') {
+      setPaidFromOwnPocket(false);
+    }
     if (type === 'Cash In') {
       const cashInValid = CATEGORIES.some(
-        (c) => c.en === category && c.forTypes.includes('Cash In')
+        (c) =>
+          c.en === category &&
+          c.forTypes.includes('Cash In') &&
+          c.en !== LOAN_TAKEN_CATEGORY
       );
       if (!cashInValid) {
         setCategory('Admission & Tuition Fees');
       }
-    } else if (type === 'Expense') {
+    } else if (type === 'Expense' || type === 'Udhar') {
       const expenseValid = CATEGORIES.some(
-        (c) => c.en === category && c.forTypes.includes('Expense')
+        (c) =>
+          c.en === category &&
+          c.forTypes.includes('Expense') &&
+          c.en !== LOAN_REPAID_CATEGORY
       );
       if (!expenseValid) {
         setCategory(CATEGORIES[0].en);
@@ -117,6 +197,16 @@ export function QuickEntryForm({
   };
 
   const handleSelectCategory = (catEn: string) => {
+    if (catEn === LOAN_TAKEN_CATEGORY) {
+      setEntryType('Udhar');
+      setUdharSubMode('taken');
+      return;
+    }
+    if (catEn === LOAN_REPAID_CATEGORY) {
+      setEntryType('Udhar');
+      setUdharSubMode('repaid');
+      return;
+    }
     setCategory(catEn);
     if (catEn === PARTNER_INVESTMENT_CATEGORY) {
       setPaymentMode(depositAccount === 'School Cash' ? 'Cash' : 'Online');
@@ -127,8 +217,10 @@ export function QuickEntryForm({
     setAccount(accName);
     if (accName === 'Online / Bank') {
       setPaymentMode('Online');
+      setPaidFromOwnPocket(false);
     } else if (accName === 'School Cash') {
       setPaymentMode('Cash');
+      setPaidFromOwnPocket(false);
     }
   };
 
@@ -180,6 +272,115 @@ export function QuickEntryForm({
       return;
     }
 
+    if (entryType === 'Udhar' && !udharParty.trim()) {
+      setErrorMsg(
+        'Please enter lender or shop/mistri name (किससे उधार लिया या किसका बकाया है, नाम लिखें)'
+      );
+      return;
+    }
+
+    const entryDate = date || getTodayISO();
+    const roundedAmount = Math.round(parsedAmount);
+
+    if (entryType === 'Udhar') {
+      const cleanParty = udharParty.trim();
+      const udharDesc =
+        description.trim() ||
+        (udharSubMode === 'taken'
+          ? `Loan from ${cleanParty}`
+          : udharSubMode === 'credit'
+            ? `Udhar Bill — ${cleanParty} (${category})`
+            : `Udhar Return to ${cleanParty}`);
+
+      if (udharSubMode === 'taken') {
+        onSaveEntry(
+          {
+            Date: entryDate,
+            Type: 'Cash In',
+            Category: LOAN_TAKEN_CATEGORY,
+            Description: udharDesc,
+            Amount: roundedAmount,
+            Account: account,
+            From_Account: cleanParty,
+            To_Account: '',
+            Payment_Mode: paymentMode,
+          },
+          editingEntry?.id
+        );
+      } else if (udharSubMode === 'credit') {
+        onSaveEntry(
+          {
+            Date: entryDate,
+            Type: 'Udhar',
+            Category: category,
+            Description: udharDesc,
+            Amount: roundedAmount,
+            Account: '',
+            From_Account: cleanParty,
+            To_Account: 'Credit Bill',
+            Payment_Mode: paymentMode,
+          },
+          editingEntry?.id
+        );
+      } else if (isPartnerExpense && paidFromOwnPocket) {
+        onSaveEntry([
+          {
+            Date: entryDate,
+            Type: 'Cash In',
+            Category: PARTNER_INVESTMENT_CATEGORY,
+            Description: `Direct Udhar Payment by ${account} to ${cleanParty}`,
+            Amount: roundedAmount,
+            Account: account,
+            From_Account: account,
+            To_Account: '',
+            Payment_Mode: paymentMode,
+          },
+          {
+            Date: entryDate,
+            Type: 'Expense',
+            Category: LOAN_REPAID_CATEGORY,
+            Description: udharDesc,
+            Amount: roundedAmount,
+            Account: account,
+            From_Account: '',
+            To_Account: cleanParty,
+            Payment_Mode: paymentMode,
+          },
+        ]);
+      } else {
+        onSaveEntry(
+          {
+            Date: entryDate,
+            Type: 'Expense',
+            Category: LOAN_REPAID_CATEGORY,
+            Description: udharDesc,
+            Amount: roundedAmount,
+            Account: account,
+            From_Account: '',
+            To_Account: cleanParty,
+            Payment_Mode: paymentMode,
+          },
+          editingEntry?.id
+        );
+      }
+
+      if (!editingEntry) {
+        setAmount('');
+        setDescription('');
+        setUdharParty('');
+        setPaidFromOwnPocket(false);
+        setSavedNotice(
+          udharSubMode === 'taken'
+            ? `Saved! ${cleanParty} से उधार/लोन दर्ज हो गया`
+            : udharSubMode === 'credit'
+              ? `Saved! ${cleanParty} का बकाया बिल दर्ज हो गया`
+              : `Saved! ${cleanParty} की उधार वापसी दर्ज हो गई`
+        );
+        setTimeout(() => setSavedNotice(''), 3500);
+      }
+      return;
+    }
+
     const resolvedAccount =
       entryType === 'Transfer'
         ? ''
@@ -204,13 +405,49 @@ export function QuickEntryForm({
           ? `Partner Investment — ${partnerName}`
           : category);
 
+    if (isPartnerExpense && paidFromOwnPocket) {
+      onSaveEntry([
+        {
+          Date: entryDate,
+          Type: 'Cash In',
+          Category: PARTNER_INVESTMENT_CATEGORY,
+          Description: `Direct Expense by ${account} — ${cleanDescription}`,
+          Amount: roundedAmount,
+          Account: account,
+          From_Account: account,
+          To_Account: '',
+          Payment_Mode: paymentMode,
+        },
+        {
+          Date: entryDate,
+          Type: 'Expense',
+          Category: category,
+          Description: cleanDescription,
+          Amount: roundedAmount,
+          Account: account,
+          From_Account: '',
+          To_Account: '',
+          Payment_Mode: paymentMode,
+        },
+      ]);
+
+      setAmount('');
+      setDescription('');
+      setPaidFromOwnPocket(false);
+      setSavedNotice(
+        `Saved! ${account} का खर्च व Partner Investment दोनों सेव हो गए`
+      );
+      setTimeout(() => setSavedNotice(''), 3500);
+      return;
+    }
+
     onSaveEntry(
       {
-        Date: date || getTodayISO(),
+        Date: entryDate,
         Type: entryType,
         Category: entryType === 'Transfer' ? TRANSFER_CATEGORY : category,
         Description: cleanDescription,
-        Amount: Math.round(parsedAmount),
+        Amount: roundedAmount,
         Account: resolvedAccount,
         From_Account: resolvedFromAccount,
         To_Account: entryType === 'Transfer' ? toAccount : '',
@@ -222,20 +459,29 @@ export function QuickEntryForm({
     if (!editingEntry) {
       setAmount('');
       setDescription('');
+      setPaidFromOwnPocket(false);
       setSavedNotice('Entry saved! एंट्री सफलतापूर्वक सेव हो गई');
       setTimeout(() => setSavedNotice(''), 3000);
     }
   };
 
   const availableCategories = CATEGORIES.filter((cat) =>
-    cat.forTypes.includes(entryType)
+    entryType === 'Udhar'
+      ? cat.forTypes.includes('Expense') && cat.en !== LOAN_REPAID_CATEGORY
+      : cat.forTypes.includes(entryType)
   );
   const suggestions =
     entryType === 'Transfer'
       ? QUICK_DESCRIPTIONS['Transfer'] || []
-      : CATEGORY_QUICK_DESCRIPTIONS[category] ||
-        QUICK_DESCRIPTIONS[entryType] ||
-        [];
+      : entryType === 'Udhar'
+        ? udharSubMode === 'taken'
+          ? CATEGORY_QUICK_DESCRIPTIONS[LOAN_TAKEN_CATEGORY] || []
+          : udharSubMode === 'repaid'
+            ? CATEGORY_QUICK_DESCRIPTIONS[LOAN_REPAID_CATEGORY] || []
+            : CATEGORY_QUICK_DESCRIPTIONS[category] || QUICK_DESCRIPTIONS['Udhar'] || []
+        : CATEGORY_QUICK_DESCRIPTIONS[category] ||
+          QUICK_DESCRIPTIONS[entryType] ||
+          [];
 
   return (
     <section
@@ -289,7 +535,7 @@ export function QuickEntryForm({
           <label className="block text-xs font-semibold text-slate-700 mb-2">
             Entry Type · प्रकार चुनें
           </label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
               onClick={() => handleTypeChange('Cash In')}
@@ -355,6 +601,28 @@ export function QuickEntryForm({
                 लेन-देन
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => handleTypeChange('Udhar')}
+              className={`min-h-[54px] px-2 py-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                entryType === 'Udhar'
+                  ? 'bg-amber-600 border-amber-600 text-white shadow-sm'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold whitespace-nowrap">
+                <HandCoins className="w-4 h-4 shrink-0" />
+                Udhar / Loan
+              </span>
+              <span
+                className={`text-[11px] ${
+                  entryType === 'Udhar' ? 'text-amber-100' : 'text-slate-500'
+                }`}
+              >
+                उधार / लोन
+              </span>
+            </button>
           </div>
         </div>
 
@@ -404,14 +672,121 @@ export function QuickEntryForm({
           </div>
         </div>
 
-        {/* 3. Category Selection (for Cash In & Expense) */}
-        {entryType !== 'Transfer' && (
+        {/* 3. Udhar Sub-Mode + Party Picker (When Entry Type === 'Udhar') */}
+        {entryType === 'Udhar' && (
+          <div className="space-y-3 bg-amber-50/70 border border-amber-200 rounded-xl p-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-amber-950 mb-1.5">
+                Udhar / Loan Type · उधार का प्रकार चुनें
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  {
+                    id: 'taken' as UdharSubMode,
+                    title: 'Cash Loan Liya',
+                    sub: 'नकद / बैंक उधार लिया',
+                  },
+                  {
+                    id: 'credit' as UdharSubMode,
+                    title: 'Udhar Bill (Credit)',
+                    sub: 'दुकान / मिस्त्री बाकी बिल',
+                  },
+                  {
+                    id: 'repaid' as UdharSubMode,
+                    title: 'Udhar Wapas Kiya',
+                    sub: 'लोन / बिल वापस चुकाया',
+                  },
+                ].map((opt) => {
+                  const active = udharSubMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setUdharSubMode(opt.id);
+                        if (opt.id !== 'repaid') {
+                          setPaidFromOwnPocket(false);
+                        }
+                      }}
+                      className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-amber-700 border-amber-700 text-white'
+                          : 'bg-white border-amber-200 text-slate-800 hover:bg-amber-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold leading-tight">{opt.title}</div>
+                      <div
+                        className={`text-[11px] mt-0.5 leading-tight ${
+                          active ? 'text-amber-100' : 'text-slate-500'
+                        }`}
+                      >
+                        {opt.sub}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="udhar-party"
+                className="block text-xs font-semibold text-amber-950 mb-1.5"
+              >
+                {udharSubMode === 'taken'
+                  ? 'Lender Name · किससे उधार / लोन लिया'
+                  : udharSubMode === 'credit'
+                    ? 'Shop / Mistri / Party Name · किसका उधार बिल बाकी है'
+                    : 'Paid To Party · किसका उधार वापस किया'}
+              </label>
+              <input
+                id="udhar-party"
+                type="text"
+                placeholder="e.g., Asif Bhai, Raju Cement Shop, Bank Loan..."
+                value={udharParty}
+                onChange={(e) => setUdharParty(e.target.value)}
+                className="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-amber-300 bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-600"
+              />
+              {udharParties.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {udharParties.map((p) => (
+                    <button
+                      key={p.party}
+                      type="button"
+                      onClick={() => {
+                        setUdharParty(p.party);
+                        if (udharSubMode === 'repaid' && p.remaining > 0 && !amount) {
+                          setAmount(String(Math.round(p.remaining)));
+                        }
+                      }}
+                      className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                        udharParty.trim() === p.party
+                          ? 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-white border-amber-200 text-slate-800 hover:bg-amber-100/70'
+                      }`}
+                    >
+                      {p.party}
+                      {p.remaining > 0 ? ` (${formatINR(p.remaining)} बाकी)` : ''}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 3B. Category Selection (Cash In, Expense, or Udhar Credit Bill) */}
+        {(entryType === 'Cash In' ||
+          entryType === 'Expense' ||
+          (entryType === 'Udhar' && udharSubMode === 'credit')) && (
           <div>
             <label
               htmlFor="entry-category"
               className="block text-xs font-semibold text-slate-700 mb-1.5"
             >
-              Category · मद / कैटेगरी
+              {entryType === 'Udhar'
+                ? 'Bill Category · किस काम/सामान का उधार बिल है'
+                : 'Category · मद / कैटेगरी'}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {availableCategories.map((cat) => {
@@ -620,13 +995,20 @@ export function QuickEntryForm({
               </div>
             </div>
           </div>
+        ) : entryType === 'Udhar' && udharSubMode === 'credit' ? (
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 leading-relaxed">
+            <strong className="text-slate-900">No cash paid yet · अभी पैसे नहीं दिए:</strong>{' '}
+            यह रकम अभी School Cash, Bank या किसी पार्टनर के बैलेंस से नहीं घटेगी — केवल{' '}
+            <strong>{udharParty.trim() || 'इस पार्टी'}</strong> के उधार खाते में जुड़ेगी। जब आप पैसे चुकाएं, तब <strong>Udhar Wapas Kiya</strong> से भुगतान दर्ज करें।
+          </div>
         ) : (
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <label className="text-xs font-semibold text-slate-700">
-                {entryType === 'Cash In'
-                  ? 'Received In Account / Person · किसके पास आया'
-                  : 'Paid From Account / Person · किसके पास से गया'}
+                {entryType === 'Cash In' ||
+                (entryType === 'Udhar' && udharSubMode === 'taken')
+                  ? 'Received In Account / Person · पैसा किसके पास आया'
+                  : 'Paid From Account / Person · पैसा किसके पास से गया'}
               </label>
               <button
                 type="button"
@@ -685,6 +1067,33 @@ export function QuickEntryForm({
                 );
               })}
             </div>
+
+            {isPartnerExpense && (
+              <label
+                className={`mt-3 flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer select-none ${
+                  paidFromOwnPocket
+                    ? 'bg-emerald-50 border-emerald-700 text-emerald-950'
+                    : 'bg-amber-50/70 border-amber-200 text-slate-800 hover:bg-amber-50'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={paidFromOwnPocket}
+                  onChange={(e) => setPaidFromOwnPocket(e.target.checked)}
+                  className="mt-0.5 w-5 h-5 rounded border-slate-400 text-emerald-700 focus:ring-emerald-700 shrink-0 cursor-pointer"
+                />
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-bold leading-snug">
+                    Paid from own pocket · पार्टनर ने अपनी जेब से खर्च किया
+                  </div>
+                  <p className="text-[11px] leading-snug mt-1 text-slate-600">
+                    {paidFromOwnPocket
+                      ? `${account} के नाम ${amount && Number(amount) > 0 ? `₹${Number(amount).toLocaleString('en-IN')}` : 'यह रकम'} Partner Investment (%) में भी जुड़ जाएगी और Expense भी सेव होगा (बैलेंस बराबर रहेगा)।`
+                      : `अगर ${account} के पास पहले से स्कूल का पैसा रखा है, तो इसे बंद रखें — खर्च सीधे उनके बैलेंस से घटेगा।`}
+                  </p>
+                </div>
+              </label>
+            )}
           </div>
         )}
 

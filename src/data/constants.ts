@@ -120,6 +120,14 @@ export const CATEGORIES: CategoryOption[] = [
     shortHi: 'अन्य खर्च',
     forTypes: ['Expense'],
   },
+  {
+    id: 'Loan / Udhar Repaid',
+    en: 'Loan / Udhar Repaid',
+    hi: 'उधार / लोन वापसी (किस्त या बकाया भुगतान)',
+    shortEn: 'Loan / Udhar Repaid',
+    shortHi: 'उधार / लोन वापसी',
+    forTypes: ['Expense'],
+  },
 
   // Cash In / Income Categories
   {
@@ -170,10 +178,20 @@ export const CATEGORIES: CategoryOption[] = [
     shortHi: 'पार्टनर निवेश',
     forTypes: ['Cash In'],
   },
+  {
+    id: 'Loan / Udhar Taken',
+    en: 'Loan / Udhar Taken',
+    hi: 'उधार / लोन लिया (नकद या बैंक में)',
+    shortEn: 'Loan / Udhar Taken',
+    shortHi: 'उधार / लोन लिया',
+    forTypes: ['Cash In'],
+  },
 ];
 
 export const TRANSFER_CATEGORY = 'Transfer / Settlement';
 export const PARTNER_INVESTMENT_CATEGORY = 'Partner Investment';
+export const LOAN_TAKEN_CATEGORY = 'Loan / Udhar Taken';
+export const LOAN_REPAID_CATEGORY = 'Loan / Udhar Repaid';
 
 export const QUICK_DESCRIPTIONS: Record<string, string[]> = {
   'Cash In': [
@@ -194,6 +212,12 @@ export const QUICK_DESCRIPTIONS: Record<string, string[]> = {
     'Cash Handover / Settlement',
     'Bank Deposit',
     'Advance for Site Expense',
+  ],
+  'Udhar': [
+    'Cash Loan for School Work',
+    'Cement & Hardware Credit Bill',
+    'Notebooks Credit Bill',
+    'Udhar / Loan Installment Repaid',
   ],
 };
 
@@ -296,6 +320,16 @@ export const CATEGORY_QUICK_DESCRIPTIONS: Record<string, string[]> = {
     'Partner Capital Investment',
     'Building & Setup Capital',
     'Monthly Expense Contribution',
+  ],
+  'Loan / Udhar Taken': [
+    'Short-term Cash Loan Taken',
+    'Building Work Loan',
+    'Emergency Fund Udhar',
+  ],
+  'Loan / Udhar Repaid': [
+    'Loan / Udhar Partial Return',
+    'Shop Credit Bill Payment',
+    'Full Udhar Settlement',
   ],
 };
 
@@ -464,7 +498,7 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
 
 export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// EVS PUBLIC SCHOOL — 2-Way Sync + Auto-Creating Multi-Sheet Script
 // App <-> Google Sheet दोनों तरफ से Update, Add और Delete अपने-आप सिंक होंगे!
-// सारी Sheets (Transactions, Account_Summary, Partner_Investment, Category_Summary, Monthly_Summary, School_Heads_Summary) अपने-आप बन जाएंगी!
+// सारी Sheets (Transactions, Account_Summary, Partner_Investment, Loan_Udhar_Summary, Category_Summary, Monthly_Summary, School_Heads_Summary) अपने-आप बन जाएंगी!
 
 var TX_SHEET = 'Transactions';
 var ACC_SHEET = 'Account_Summary';
@@ -472,6 +506,7 @@ var CAT_SHEET = 'Category_Summary';
 var MON_SHEET = 'Monthly_Summary';
 var PARTNER_SHEET = 'Partner_Investment';
 var HEADS_SHEET = 'School_Heads_Summary';
+var UDHAR_SHEET = 'Loan_Udhar_Summary';
 
 var TX_HEADERS = [
   'Date', 'Type', 'Category', 'Description', 'Amount',
@@ -494,12 +529,14 @@ var DEFAULT_CATEGORIES = [
   'Legal & Office',
   'Refreshment & Guests',
   'Staff & General',
+  'Loan / Udhar Repaid',
   'Admission & Tuition Fees',
   'Books & Uniform Sale',
   'Transport & Van Fees',
   'Exam & Other Fees',
   'School Fund & Fees',
-  'Partner Investment'
+  'Partner Investment',
+  'Loan / Udhar Taken'
 ];
 
 function setupSheets() {
@@ -521,6 +558,7 @@ function doGet(e) {
     var extraAccounts = [];
     var extraCategories = [];
     var extraPartners = [];
+    var extraUdharParties = [];
 
     if (lastRow > 1) {
       var values = txSheet.getRange(2, 1, lastRow - 1, 11).getValues();
@@ -566,7 +604,15 @@ function doGet(e) {
         var modeVal = String(r[8] || 'Cash').trim() === 'Online' ? 'Online' : 'Cash';
 
         [accVal, fromVal, toVal].forEach(function(a) {
-          if (a && extraAccounts.indexOf(a) === -1) extraAccounts.push(a);
+          var isNonAccountMarker =
+            !a ||
+            a === 'Credit Bill' ||
+            (typeVal === 'Cash In' && catVal === 'Loan / Udhar Taken' && a === fromVal) ||
+            (typeVal === 'Udhar' && (a === fromVal || a === toVal)) ||
+            (typeVal === 'Expense' && catVal === 'Loan / Udhar Repaid' && a === toVal);
+          if (!isNonAccountMarker && extraAccounts.indexOf(a) === -1) {
+            extraAccounts.push(a);
+          }
         });
         if (catVal && catVal !== 'Transfer / Settlement' && extraCategories.indexOf(catVal) === -1) {
           extraCategories.push(catVal);
@@ -575,6 +621,16 @@ function doGet(e) {
           var pName = fromVal || accVal;
           if (pName && pName !== 'School Cash' && pName !== 'Online / Bank' && extraPartners.indexOf(pName) === -1) {
             extraPartners.push(pName);
+          }
+        }
+        if ((typeVal === 'Cash In' && catVal === 'Loan / Udhar Taken') || typeVal === 'Udhar') {
+          if (fromVal && extraUdharParties.indexOf(fromVal) === -1) {
+            extraUdharParties.push(fromVal);
+          }
+        }
+        if (typeVal === 'Expense' && catVal === 'Loan / Udhar Repaid') {
+          if (toVal && extraUdharParties.indexOf(toVal) === -1) {
+            extraUdharParties.push(toVal);
           }
         }
 
@@ -601,6 +657,7 @@ function doGet(e) {
     syncAccountSummaryRows_(ss, extraAccounts);
     syncCategorySummaryRows_(ss, extraCategories);
     syncPartnerSheetRows_(ss, extraPartners);
+    syncUdharSheetRows_(ss, extraUdharParties);
     rebuildMonthlySummary_(ss);
 
     return ContentService
@@ -642,13 +699,16 @@ function doPost(e) {
     var extraAccounts = [];
     var extraCategories = [];
     var extraPartners = [];
+    var extraUdharParties = [];
 
     items.forEach(function(item) {
       var id = String(item.Entry_ID || item.id || '').trim();
+      var itemType = String(item.Type || 'Expense').trim();
+      var itemCat = String(item.Category || '').trim();
       var rowValues = [
         item.Date || '',
-        item.Type || 'Expense',
-        item.Category || '',
+        itemType,
+        itemCat,
         item.Description || '',
         Number(item.Amount) || 0,
         item.Account || '',
@@ -667,15 +727,35 @@ function doPost(e) {
       }
 
       [item.Account, item.From_Account, item.To_Account].forEach(function(a) {
-        if (a && extraAccounts.indexOf(a) === -1) extraAccounts.push(a);
+        var isNonAccountMarker =
+          !a ||
+          a === 'Credit Bill' ||
+          (itemType === 'Cash In' && itemCat === 'Loan / Udhar Taken' && a === item.From_Account) ||
+          (itemType === 'Udhar' && (a === item.From_Account || a === item.To_Account)) ||
+          (itemType === 'Expense' && itemCat === 'Loan / Udhar Repaid' && a === item.To_Account);
+        if (!isNonAccountMarker && extraAccounts.indexOf(a) === -1) {
+          extraAccounts.push(a);
+        }
       });
-      if (item.Category && item.Category !== 'Transfer / Settlement' && extraCategories.indexOf(item.Category) === -1) {
-        extraCategories.push(item.Category);
+      if (itemCat && itemCat !== 'Transfer / Settlement' && extraCategories.indexOf(itemCat) === -1) {
+        extraCategories.push(itemCat);
       }
-      if (item.Type === 'Cash In' && item.Category === 'Partner Investment') {
+      if (itemType === 'Cash In' && itemCat === 'Partner Investment') {
         var pName = String(item.From_Account || item.Account || '').trim();
         if (pName && pName !== 'School Cash' && pName !== 'Online / Bank' && extraPartners.indexOf(pName) === -1) {
           extraPartners.push(pName);
+        }
+      }
+      if ((itemType === 'Cash In' && itemCat === 'Loan / Udhar Taken') || itemType === 'Udhar') {
+        var uParty = String(item.From_Account || '').trim();
+        if (uParty && extraUdharParties.indexOf(uParty) === -1) {
+          extraUdharParties.push(uParty);
+        }
+      }
+      if (itemType === 'Expense' && itemCat === 'Loan / Udhar Repaid') {
+        var rParty = String(item.To_Account || '').trim();
+        if (rParty && extraUdharParties.indexOf(rParty) === -1) {
+          extraUdharParties.push(rParty);
         }
       }
     });
@@ -687,6 +767,7 @@ function doPost(e) {
     syncAccountSummaryRows_(ss, extraAccounts);
     syncCategorySummaryRows_(ss, extraCategories);
     syncPartnerSheetRows_(ss, extraPartners);
+    syncUdharSheetRows_(ss, extraUdharParties);
     rebuildMonthlySummary_(ss);
 
     return jsonOut_({ status: 'ok', count: items.length });
@@ -867,6 +948,33 @@ function ensureAllSheets_(ss) {
     headsSheet.getRange(2, 4, headsRows.length, 1).setFontWeight('bold');
   }
 
+  // 7. Loan_Udhar_Summary Sheet (Cash Loans + Credit Bills vs Repaid)
+  var udharSheet = ss.getSheetByName(UDHAR_SHEET);
+  if (!udharSheet) {
+    udharSheet = ss.insertSheet(UDHAR_SHEET);
+    udharSheet.getRange('A1:B1').setValues([['EVS PUBLIC SCHOOL — LOAN & UDHAR SUMMARY', 'TOTAL (INR)']]);
+    styleHeader_(udharSheet, 2);
+    udharSheet.getRange('A2:B2').setValues([[
+      'Total Pending Udhar / Loan (कुल उधार बाकी)',
+      '=SUM(E5:E200)'
+    ]]);
+    udharSheet.getRange('B2').setNumberFormat('₹#,##0').setFontWeight('bold');
+
+    var udharHeaders = [
+      'Party / Lender Name',
+      'Cash Loan Taken (₹)',
+      'Credit Bills (₹)',
+      'Repaid (₹)',
+      'Remaining Pending (₹)',
+      'Entries'
+    ];
+    udharSheet.getRange(4, 1, 1, udharHeaders.length).setValues([udharHeaders]);
+    udharSheet.getRange(4, 1, 1, udharHeaders.length)
+      .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
+    udharSheet.setFrozenRows(4);
+  }
+  syncUdharSheetRows_(ss, []);
+
   return txSheet;
 }
 
@@ -956,6 +1064,42 @@ function syncPartnerSheetRows_(ss, extraPartners) {
     partnerSheet.getRange(row, 3).setNumberFormat('0.0%').setFontWeight('bold');
     partnerSheet.getRange(row, 5).setNumberFormat('+₹#,##0;-₹#,##0;₹0').setFontWeight('bold');
     partnerSheet.getRange(row, 6).setNumberFormat('+0.0%;-0.0%;0.0%').setFontWeight('bold');
+  });
+}
+
+function syncUdharSheetRows_(ss, extraParties) {
+  var udharSheet = ss.getSheetByName(UDHAR_SHEET);
+  if (!udharSheet || !extraParties || extraParties.length === 0) return;
+  var existing = {};
+  var lastRow = udharSheet.getLastRow();
+  if (lastRow >= 5) {
+    udharSheet.getRange(5, 1, lastRow - 4, 1).getValues().forEach(function(r) {
+      if (r[0]) existing[String(r[0]).trim()] = true;
+    });
+  }
+  extraParties.forEach(function(party) {
+    if (!party || existing[party]) return;
+    existing[party] = true;
+    var row = Math.max(udharSheet.getLastRow() + 1, 5);
+    var loanFormula = '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken",' + TX_SHEET + '!G:G,A' + row + ')';
+    var creditFormula = '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!G:G,A' + row + ')';
+    var repaidFormula = '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid",' + TX_SHEET + '!H:H,A' + row + ')';
+    var remainingFormula = '=(B' + row + '+C' + row + ')-D' + row;
+    var countFormula =
+      '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken",' + TX_SHEET + '!G:G,A' + row + ')' +
+      '+COUNTIFS(' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!G:G,A' + row + ')' +
+      '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid",' + TX_SHEET + '!H:H,A' + row + ')';
+
+    udharSheet.getRange(row, 1, 1, 6).setValues([[
+      party,
+      loanFormula,
+      creditFormula,
+      repaidFormula,
+      remainingFormula,
+      countFormula
+    ]]);
+    udharSheet.getRange(row, 2, 1, 4).setNumberFormat('₹#,##0');
+    udharSheet.getRange(row, 5).setFontWeight('bold');
   });
 }
 

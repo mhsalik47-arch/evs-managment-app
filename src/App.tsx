@@ -11,11 +11,17 @@ import { QuickEntryForm } from './components/QuickEntryForm';
 import { RecordsSection } from './components/RecordsSection';
 import { SheetsModal } from './components/SheetsModal';
 import { SummaryDashboard } from './components/SummaryDashboard';
-import { DEFAULT_ACCOUNTS, SAMPLE_ENTRIES } from './data/constants';
-import { FinanceEntry, SheetSettings } from './types/finance';
+import {
+  DEFAULT_ACCOUNTS,
+  LOAN_REPAID_CATEGORY,
+  LOAN_TAKEN_CATEGORY,
+  SAMPLE_ENTRIES,
+} from './data/constants';
+import { FinanceEntry, SheetSettings, UdharRepayPrefill } from './types/finance';
 import {
   calculateFinancialSummary,
   calculatePartnerShares,
+  calculateUdharSummary,
   isValidHttpsUrl,
   pullFromGoogleSheet,
   syncDeleteFromGoogleSheet,
@@ -100,6 +106,7 @@ export default function App() {
   const [pendingDeletes, setPendingDeletes] = useState<string[]>(loadPendingDeletes);
   const [selectedAccountFilter, setSelectedAccountFilter] = useState<string>('ALL');
   const [editingEntry, setEditingEntry] = useState<FinanceEntry | null>(null);
+  const [repayPrefill, setRepayPrefill] = useState<UdharRepayPrefill | null>(null);
   const [isSheetsModalOpen, setIsSheetsModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -154,8 +161,18 @@ export default function App() {
     const discovered = new Set<string>();
     rows.forEach((r) => {
       if (r.Account?.trim()) discovered.add(r.Account.trim());
-      if (r.From_Account?.trim()) discovered.add(r.From_Account.trim());
-      if (r.To_Account?.trim()) discovered.add(r.To_Account.trim());
+      const fromTrim = r.From_Account?.trim();
+      const isFromUdharParty =
+        r.Type === 'Udhar' ||
+        (r.Type === 'Cash In' && r.Category === LOAN_TAKEN_CATEGORY);
+      if (fromTrim && !isFromUdharParty) discovered.add(fromTrim);
+
+      const toTrim = r.To_Account?.trim();
+      const isToUdharMarker =
+        r.Type === 'Udhar' ||
+        toTrim === 'Credit Bill' ||
+        (r.Type === 'Expense' && r.Category === LOAN_REPAID_CATEGORY);
+      if (toTrim && !isToUdharMarker) discovered.add(toTrim);
     });
     if (discovered.size === 0) return;
     setAccounts((prev) => Array.from(new Set([...prev, ...discovered])));
@@ -339,6 +356,17 @@ export default function App() {
     [entries, accounts]
   );
 
+  const udharSummary = useMemo(
+    () => calculateUdharSummary(entries),
+    [entries]
+  );
+
+  const handleStartUdharRepay = useCallback((party: string, amount: number) => {
+    setEditingEntry(null);
+    setRepayPrefill({ party, amount, nonce: Date.now() });
+    document.getElementById('quick-entry')?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
   const handleAddAccount = (newName: string) => {
     const clean = newName.trim();
     if (!clean) return;
@@ -346,7 +374,9 @@ export default function App() {
   };
 
   const handleSaveEntry = async (
-    data: Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>,
+    data:
+      | Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>
+      | Array<Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>>,
     editingId?: string
   ) => {
     const cfg = settingsRef.current;
@@ -355,7 +385,7 @@ export default function App() {
       isValidHttpsUrl(cfg.webhookUrl) &&
       (typeof navigator === 'undefined' || navigator.onLine);
 
-    if (editingId) {
+    if (editingId && !Array.isArray(data)) {
       let updatedEntry: FinanceEntry | null = null;
       setEntries((prev) =>
         prev.map((item) => {
@@ -387,21 +417,29 @@ export default function App() {
       return;
     }
 
-    const newEntry: FinanceEntry = {
-      ...data,
-      id: `evs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      Created_At: new Date().toISOString(),
+    const itemsToCreate = Array.isArray(data) ? data : [data];
+    const baseTime = Date.now();
+    const createdEntries: FinanceEntry[] = itemsToCreate.map((item, idx) => ({
+      ...item,
+      id: `evs-${baseTime}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      Created_At: new Date(baseTime + idx).toISOString(),
       syncStatus: 'local',
-    };
+    }));
 
-    setEntries((prev) => [newEntry, ...prev]);
+    // Keep Expense first in recent list when paired with Partner Investment
+    const displayOrder = [...createdEntries].reverse();
+    setEntries((prev) => [...displayOrder, ...prev]);
 
-    if (canSyncNow) {
-      const res = await syncToGoogleSheet(cfg.webhookUrl, newEntry);
+    if (canSyncNow && createdEntries.length > 0) {
+      const res = await syncToGoogleSheet(
+        cfg.webhookUrl,
+        createdEntries.length === 1 ? createdEntries[0] : createdEntries
+      );
       if (res.ok) {
+        const createdIds = new Set(createdEntries.map((c) => c.id));
         setEntries((prev) =>
           prev.map((item) =>
-            item.id === newEntry.id ? { ...item, syncStatus: 'synced' } : item
+            createdIds.has(item.id) ? { ...item, syncStatus: 'synced' } : item
           )
         );
         setSheetSettings((prev) => ({
@@ -474,6 +512,8 @@ export default function App() {
           accounts={summary.accounts}
           partnerTotalInvested={partnerSummary.totalInvested}
           partnerShares={partnerSummary.partners}
+          udharSummary={udharSummary}
+          onStartUdharRepay={handleStartUdharRepay}
           selectedAccountFilter={selectedAccountFilter}
           onSelectAccountFilter={setSelectedAccountFilter}
           hasWebhook={hasWebhook}
@@ -487,6 +527,8 @@ export default function App() {
           <div className="lg:col-span-5">
             <QuickEntryForm
               accounts={accounts}
+              udharParties={udharSummary.parties}
+              repayPrefill={repayPrefill}
               onAddAccount={handleAddAccount}
               onSaveEntry={handleSaveEntry}
               editingEntry={editingEntry}
@@ -499,6 +541,8 @@ export default function App() {
               entries={entries}
               accounts={accounts}
               accountSummaries={summary.accounts}
+              udharSummary={udharSummary}
+              onStartUdharRepay={handleStartUdharRepay}
               selectedAccountFilter={selectedAccountFilter}
               onSelectAccountFilter={setSelectedAccountFilter}
               onEditEntry={setEditingEntry}

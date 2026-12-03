@@ -1,5 +1,5 @@
-import { ArrowDownLeft, ArrowUpRight, Landmark, PieChart, Plus, RefreshCw, Users, Wallet } from 'lucide-react';
-import { AccountSummary, PartnerShareItem } from '../types/finance';
+import { ArrowDownLeft, ArrowUpRight, HandCoins, Landmark, PieChart, Plus, RefreshCw, Users, Wallet } from 'lucide-react';
+import { AccountSummary, PartnerShareItem, UdharSummary } from '../types/finance';
 import { formatINR, getAccountHindi } from '../utils/finance';
 
 interface SummaryDashboardProps {
@@ -12,6 +12,8 @@ interface SummaryDashboardProps {
   accounts: AccountSummary[];
   partnerTotalInvested: number;
   partnerShares: PartnerShareItem[];
+  udharSummary: UdharSummary;
+  onStartUdharRepay: (party: string, amount: number) => void;
   selectedAccountFilter: string;
   onSelectAccountFilter: (accountName: string) => void;
   hasWebhook: boolean;
@@ -30,6 +32,8 @@ export function SummaryDashboard({
   accounts,
   partnerTotalInvested,
   partnerShares,
+  udharSummary,
+  onStartUdharRepay,
   selectedAccountFilter,
   onSelectAccountFilter,
   hasWebhook,
@@ -102,7 +106,9 @@ export function SummaryDashboard({
               {formatINR(totalCashIn)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              All income & funds received
+              {udharSummary.totalCashLoansTaken > 0
+                ? `Income: ${formatINR(totalCashIn - udharSummary.totalCashLoansTaken)} + Loan: ${formatINR(udharSummary.totalCashLoansTaken)}`
+                : 'All income & funds received'}
             </p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -120,7 +126,9 @@ export function SummaryDashboard({
               {formatINR(totalExpense)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              All school & site expenses
+              {udharSummary.totalCreditBills > 0
+                ? `Paid out · Udhar Bills: ${formatINR(udharSummary.totalCreditBills)}`
+                : 'All school & site expenses'}
             </p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
@@ -397,6 +405,122 @@ export function SummaryDashboard({
                       )}
                     </div>
                   </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Loan & Udhar Tracker (Cash Loans + Credit Bills) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <HandCoins className="w-4 h-4 text-amber-600" />
+              <span>Loan &amp; Udhar Tracker · उधार व बकाया बिल</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pending Udhar Remaining · कुल उधार बाकी:{' '}
+              <strong
+                className={`font-mono-num ${
+                  udharSummary.totalRemaining > 0 ? 'text-rose-700' : 'text-emerald-700'
+                }`}
+              >
+                {formatINR(udharSummary.totalRemaining)}
+              </strong>
+            </p>
+          </div>
+
+          <a
+            href="#quick-entry"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:text-amber-950 self-start sm:self-auto"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Loan / Udhar</span>
+          </a>
+        </div>
+
+        {udharSummary.parties.length === 0 ? (
+          <div className="py-4 px-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
+            No Loan or Udhar entries yet. Choose <strong>Udhar / Loan (उधार / लोन)</strong> in Quick Entry to track cash loans or unpaid shop/mistri credit bills.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                <p className="text-slate-500">Cash Loans · नकद लोन</p>
+                <p className="mt-0.5 font-mono-num font-bold text-slate-900">
+                  {formatINR(udharSummary.totalCashLoansTaken)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                <p className="text-slate-500">Credit Bills · बाकी बिल</p>
+                <p className="mt-0.5 font-mono-num font-bold text-slate-900">
+                  {formatINR(udharSummary.totalCreditBills)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                <p className="text-slate-500">Repaid · वापस चुकाया</p>
+                <p className="mt-0.5 font-mono-num font-bold text-emerald-700">
+                  {formatINR(udharSummary.totalRepaid)}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {udharSummary.parties.map((p) => {
+                const kindLabel =
+                  p.kind === 'credit'
+                    ? 'Credit Bill · बकाया बिल'
+                    : p.kind === 'mixed'
+                      ? 'Loan + Credit Bill'
+                      : 'Cash Loan · नकद उधार';
+
+                return (
+                  <div
+                    key={p.party}
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 truncate">
+                          {p.party}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {kindLabel} · {p.entryCount} {p.entryCount === 1 ? 'entry' : 'entries'}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-sm font-bold font-mono-num shrink-0 ${
+                          p.remaining > 0 ? 'text-rose-700' : 'text-emerald-700'
+                        }`}
+                      >
+                        {p.remaining > 0
+                          ? `${formatINR(p.remaining)} बाकी`
+                          : 'Settled · चुकता'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-600 pt-2 border-t border-slate-200/70">
+                      <span>
+                        Taken: <strong className="font-mono-num text-slate-900">{formatINR(p.totalTaken)}</strong>
+                      </span>
+                      <span>
+                        Paid: <strong className="font-mono-num text-emerald-700">{formatINR(p.totalRepaid)}</strong>
+                      </span>
+                    </div>
+
+                    {p.remaining > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onStartUdharRepay(p.party, p.remaining)}
+                        className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Pay / Return · वापस करें
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>

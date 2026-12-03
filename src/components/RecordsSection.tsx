@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Download,
+  HandCoins,
   Pencil,
   RotateCcw,
   Search,
@@ -11,10 +12,17 @@ import {
 } from 'lucide-react';
 import {
   CATEGORIES,
+  LOAN_REPAID_CATEGORY,
+  LOAN_TAKEN_CATEGORY,
   PARTNER_INVESTMENT_CATEGORY,
   TRANSFER_CATEGORY,
 } from '../data/constants';
-import { AccountSummary, EntryType, FinanceEntry } from '../types/finance';
+import {
+  AccountSummary,
+  EntryType,
+  FinanceEntry,
+  UdharSummary,
+} from '../types/finance';
 import {
   calculateCategoryBreakdown,
   calculatePartnerShares,
@@ -31,18 +39,27 @@ interface RecordsSectionProps {
   entries: FinanceEntry[];
   accounts: string[];
   accountSummaries: AccountSummary[];
+  udharSummary: UdharSummary;
+  onStartUdharRepay: (party: string, amount: number) => void;
   selectedAccountFilter: string;
   onSelectAccountFilter: (account: string) => void;
   onEditEntry: (entry: FinanceEntry) => void;
   onDeleteEntry: (id: string) => void;
 }
 
-type ActiveTab = 'records' | 'person-ledger' | 'partner-share' | 'category-split';
+type ActiveTab =
+  | 'records'
+  | 'udhar-ledger'
+  | 'partner-share'
+  | 'person-ledger'
+  | 'category-split';
 
 export function RecordsSection({
   entries,
   accounts,
   accountSummaries,
+  udharSummary,
+  onStartUdharRepay,
   selectedAccountFilter,
   onSelectAccountFilter,
   onEditEntry,
@@ -131,12 +148,14 @@ export function RecordsSection({
     let cashIn = 0;
     let expense = 0;
     let transfer = 0;
+    let udhar = 0;
     for (const e of filteredEntries) {
       if (e.Type === 'Cash In') cashIn += e.Amount;
       else if (e.Type === 'Expense') expense += e.Amount;
-      else transfer += e.Amount;
+      else if (e.Type === 'Transfer') transfer += e.Amount;
+      else if (e.Type === 'Udhar') udhar += e.Amount;
     }
-    return { cashIn, expense, transfer };
+    return { cashIn, expense, transfer, udhar };
   }, [filteredEntries]);
 
   const categoryBreakdown = useMemo(
@@ -223,6 +242,19 @@ export function RecordsSection({
             }`}
           >
             Records ({filteredEntries.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'udhar-ledger'}
+            onClick={() => setActiveTab('udhar-ledger')}
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'udhar-ledger'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Udhar / Loan · उधार
           </button>
           <button
             type="button"
@@ -317,6 +349,7 @@ export function RecordsSection({
               <option value="Cash In">Cash In · आमद</option>
               <option value="Expense">Expense · खर्च</option>
               <option value="Transfer">Transfer · लेन-देन</option>
+              <option value="Udhar">Udhar Bill · बकाया बिल</option>
             </select>
 
             <select
@@ -364,6 +397,14 @@ export function RecordsSection({
               <span>
                 Transfers: <strong className="font-mono-num text-blue-700">{formatINR(filteredTotals.transfer)}</strong>
               </span>
+              {filteredTotals.udhar > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Udhar Bills: <strong className="font-mono-num text-amber-700">{formatINR(filteredTotals.udhar)}</strong>
+                  </span>
+                </>
+              )}
             </div>
 
             {hasActiveFilters && (
@@ -406,16 +447,27 @@ export function RecordsSection({
               {filteredEntries.map((entry) => {
                 const isCashIn = entry.Type === 'Cash In';
                 const isExpense = entry.Type === 'Expense';
+                const isUdhar = entry.Type === 'Udhar';
                 const isConfirmingDelete = confirmDeleteId === entry.id;
 
                 const accountDisplay =
                   entry.Type === 'Transfer'
                     ? `${entry.From_Account} → ${entry.To_Account}`
-                    : entry.Type === 'Cash In' &&
-                        entry.Category === PARTNER_INVESTMENT_CATEGORY &&
-                        entry.From_Account
-                      ? `By ${entry.From_Account} → ${entry.Account}`
-                      : entry.Account;
+                    : entry.Type === 'Udhar'
+                      ? `Party: ${entry.From_Account || '—'} (Unpaid Bill)`
+                      : entry.Type === 'Cash In' &&
+                          entry.Category === PARTNER_INVESTMENT_CATEGORY &&
+                          entry.From_Account
+                        ? `By ${entry.From_Account} → ${entry.Account}`
+                        : entry.Type === 'Cash In' &&
+                            entry.Category === LOAN_TAKEN_CATEGORY &&
+                            entry.From_Account
+                          ? `Loan from ${entry.From_Account} → ${entry.Account}`
+                          : entry.Type === 'Expense' &&
+                              entry.Category === LOAN_REPAID_CATEGORY &&
+                              entry.To_Account
+                            ? `${entry.Account} → Repaid to ${entry.To_Account}`
+                            : entry.Account;
 
                 return (
                   <div
@@ -430,13 +482,17 @@ export function RecordsSection({
                             ? 'bg-emerald-50 text-emerald-700'
                             : isExpense
                               ? 'bg-rose-50 text-rose-700'
-                              : 'bg-blue-50 text-blue-700'
+                              : isUdhar
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-blue-50 text-blue-700'
                         }`}
                       >
                         {isCashIn ? (
                           <ArrowDownLeft className="w-4 h-4" />
                         ) : isExpense ? (
                           <ArrowUpRight className="w-4 h-4" />
+                        ) : isUdhar ? (
+                          <HandCoins className="w-4 h-4" />
                         ) : (
                           <ArrowLeftRight className="w-4 h-4" />
                         )}
@@ -457,7 +513,9 @@ export function RecordsSection({
                               ? 'Cash In (आमद)'
                               : entry.Type === 'Expense'
                                 ? 'Expense (खर्च)'
-                                : 'Transfer (लेन-देन)'}
+                                : entry.Type === 'Udhar'
+                                  ? 'Udhar Bill (बकाया बिल)'
+                                  : 'Transfer (लेन-देन)'}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>
@@ -487,7 +545,9 @@ export function RecordsSection({
                             ? 'text-emerald-700'
                             : isExpense
                               ? 'text-rose-700'
-                              : 'text-blue-700'
+                              : isUdhar
+                                ? 'text-amber-700'
+                                : 'text-blue-700'
                         }`}
                       >
                         {isCashIn ? '+' : isExpense ? '-' : ''}
@@ -543,6 +603,124 @@ export function RecordsSection({
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 1B: UDHAR & LOAN LEDGER */}
+      {activeTab === 'udhar-ledger' && (
+        <div id="breakdown" className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Loan &amp; Udhar Ledger · उधार व बकाया बिल खाता
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Taken / Bills:{' '}
+                <strong className="font-mono-num text-slate-900">
+                  {formatINR(udharSummary.totalTaken)}
+                </strong>{' '}
+                · Repaid:{' '}
+                <strong className="font-mono-num text-emerald-700">
+                  {formatINR(udharSummary.totalRepaid)}
+                </strong>{' '}
+                · Remaining:{' '}
+                <strong
+                  className={`font-mono-num ${
+                    udharSummary.totalRemaining > 0
+                      ? 'text-rose-700'
+                      : 'text-emerald-700'
+                  }`}
+                >
+                  {formatINR(udharSummary.totalRemaining)}
+                </strong>
+              </p>
+            </div>
+          </div>
+
+          {udharSummary.parties.length === 0 ? (
+            <div className="py-8 text-center text-sm text-slate-500 border border-slate-200 rounded-xl bg-slate-50">
+              No Loan or Udhar entries yet. Choose{' '}
+              <strong>Udhar / Loan (उधार / लोन)</strong> in Quick Entry to add a
+              cash loan or credit bill.
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-left border-collapse min-w-[600px]">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3 px-4">Party / Lender · नाम</th>
+                    <th className="py-3 px-3 text-right">Cash Loan · नकद</th>
+                    <th className="py-3 px-3 text-right">Credit Bill · बिल</th>
+                    <th className="py-3 px-3 text-right">Repaid · वापसी</th>
+                    <th className="py-3 px-3 text-right">Remaining · बाकी</th>
+                    <th className="py-3 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {udharSummary.parties.map((p) => (
+                    <tr key={p.party} className="hover:bg-slate-50/80">
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-900">
+                          {p.party}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {p.kind === 'credit'
+                            ? 'Credit Bill · बकाया बिल'
+                            : p.kind === 'mixed'
+                              ? 'Cash Loan + Credit Bill'
+                              : 'Cash Loan · नकद उधार'}{' '}
+                          · {p.entryCount} {p.entryCount === 1 ? 'entry' : 'entries'}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono-num text-slate-700">
+                        {formatINR(p.cashLoanTaken)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono-num text-amber-700">
+                        {formatINR(p.creditBillTaken)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono-num text-emerald-700">
+                        {formatINR(p.totalRepaid)}
+                      </td>
+                      <td
+                        className={`py-3 px-3 text-right font-mono-num font-bold ${
+                          p.remaining > 0 ? 'text-rose-700' : 'text-emerald-700'
+                        }`}
+                      >
+                        {p.remaining > 0
+                          ? formatINR(p.remaining)
+                          : '₹0 (Settled)'}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          {p.remaining > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onStartUdharRepay(p.party, p.remaining)
+                              }
+                              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Pay · चुकाएं
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery(p.party);
+                              setActiveTab('records');
+                            }}
+                            className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
+                          >
+                            View
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
