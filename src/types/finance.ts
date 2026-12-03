@@ -9,6 +9,7 @@ export interface CategoryOption {
   shortEn: string;
   shortHi: string;
   forTypes: EntryType[];
+  isCustom?: boolean;
 }
 
 export interface SubCategoryOption {
@@ -26,9 +27,10 @@ export interface FinanceEntry {
   Description: string;
   Amount: number;
   Account: string; // For Cash In / Expense
-  From_Account: string; // For Transfer / Partner Investment / Lender or Credit Party
+  From_Account: string; // For Transfer / Partner Investment / Partner Withdrawal / Lender or Credit Party
   To_Account: string; // For Transfer / Loan Repayment Party / Credit Bill marker
   Payment_Mode: PaymentMode;
+  Bill_No?: string;
   Created_At: string; // ISO timestamp
   syncStatus?: 'local' | 'synced' | 'failed';
 }
@@ -44,6 +46,7 @@ export interface GoogleSheetRowPayload {
   From_Account: string;
   To_Account: string;
   Payment_Mode: PaymentMode;
+  Bill_No: string;
   Created_At: string;
   Entry_ID: string;
 }
@@ -77,12 +80,15 @@ export interface CategoryBreakdownItem {
 
 export interface PartnerShareItem {
   partner: string;
-  investedAmount: number;
+  grossInvested: number;
+  withdrawnAmount: number;
+  investedAmount: number; // Net Capital = grossInvested - withdrawnAmount
   percentage: number;
   entryCount: number;
   diffAmount: number;
   diffPercentage: number;
   relativeMorePercent: number;
+  equalizeDirectAmount: number; // Half of gap for 50-50 direct settlement
   isTop: boolean;
   comparedTo: string;
 }
@@ -115,8 +121,27 @@ export interface UdharRepayPrefill {
   nonce: number;
 }
 
+export interface PartnerActionPrefill {
+  mode: 'invest' | 'withdraw';
+  partner: string;
+  amount: number;
+  nonce: number;
+}
+
 export interface SheetSettings {
   webhookUrl: string;
   autoSync: boolean;
   lastSyncedAt: string | null;
 }
+
+export interface FullAppBackup {
+  version: number;
+  exportedAt: string;
+  entries: FinanceEntry[];
+  accounts: string[];
+  customCategories: CategoryOption[];
+  hiddenCategories: string[];
+  customSubCategories: Record<string, string[]>;
+  hiddenSubCategories: Record<string, string[]>;
+}
+

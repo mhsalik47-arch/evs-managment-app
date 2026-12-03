@@ -3,7 +3,11 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  Check,
+  Copy,
   Download,
+  FileDown,
+  FileText,
   HandCoins,
   Pencil,
   RotateCcw,
@@ -20,11 +24,13 @@ import {
 } from '../data/constants';
 import {
   AccountSummary,
+  CategoryOption,
   EntryType,
   FinanceEntry,
   UdharSummary,
 } from '../types/finance';
 import {
+  buildWhatsAppSummary,
   calculateCategoryBreakdown,
   calculatePartnerShares,
   exportEntriesToCsv,
@@ -35,15 +41,19 @@ import {
   getCategoryHindi,
   getMonthKey,
   getSubCategoryHindi,
+  getTodayISO,
 } from '../utils/finance';
+import { exportLedgerPdf } from '../utils/pdfExport';
 
 interface RecordsSectionProps {
   entries: FinanceEntry[];
   accounts: string[];
+  customCategories: CategoryOption[];
   customSubCategories?: Record<string, string[]>;
   accountSummaries: AccountSummary[];
   udharSummary: UdharSummary;
   onStartUdharRepay: (party: string, amount: number) => void;
+  onOpenPartyStatement: (party: string) => void;
   selectedAccountFilter: string;
   onSelectAccountFilter: (account: string) => void;
   onEditEntry: (entry: FinanceEntry) => void;
@@ -60,10 +70,12 @@ type ActiveTab =
 export function RecordsSection({
   entries,
   accounts,
+  customCategories,
   customSubCategories = {},
   accountSummaries,
   udharSummary,
   onStartUdharRepay,
+  onOpenPartyStatement,
   selectedAccountFilter,
   onSelectAccountFilter,
   onEditEntry,
@@ -72,11 +84,22 @@ export function RecordsSection({
   const [activeTab, setActiveTab] = useState<ActiveTab>('records');
   const [searchQuery, setSearchQuery] = useState('');
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
+  const [fromDate, setFromDate] = useState<string>('');
+  const [toDate, setToDate] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | EntryType>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [subCategoryFilter, setSubCategoryFilter] = useState<string>('ALL');
   const [breakdownType, setBreakdownType] = useState<'Expense' | 'Cash In'>('Expense');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [downloadedPdf, setDownloadedPdf] = useState(false);
+
+  const allCategoriesList = useMemo(() => {
+    const map = new Map<string, CategoryOption>();
+    CATEGORIES.forEach((c) => map.set(c.en, c));
+    customCategories.forEach((c) => map.set(c.en, c));
+    return Array.from(map.values());
+  }, [customCategories]);
 
   const availableSubCategoryFilters = useMemo(() => {
     if (categoryFilter === 'ALL') return [];
@@ -109,6 +132,12 @@ export function RecordsSection({
       })
       .filter((entry) => {
         if (monthFilter !== 'ALL' && getMonthKey(entry.Date) !== monthFilter) {
+          return false;
+        }
+        if (fromDate && entry.Date < fromDate) {
+          return false;
+        }
+        if (toDate && entry.Date > toDate) {
           return false;
         }
         if (typeFilter !== 'ALL' && entry.Type !== typeFilter) {
@@ -146,6 +175,7 @@ export function RecordsSection({
             entry.Description,
             entry.Category,
             entry.Sub_Category || '',
+            entry.Bill_No || '',
             entry.Account,
             entry.From_Account,
             entry.To_Account,
@@ -163,6 +193,8 @@ export function RecordsSection({
   }, [
     entries,
     monthFilter,
+    fromDate,
+    toDate,
     typeFilter,
     categoryFilter,
     subCategoryFilter,
@@ -185,17 +217,19 @@ export function RecordsSection({
   }, [filteredEntries]);
 
   const categoryBreakdown = useMemo(
-    () => calculateCategoryBreakdown(filteredEntries, breakdownType),
-    [filteredEntries, breakdownType]
+    () => calculateCategoryBreakdown(filteredEntries, breakdownType, customCategories),
+    [filteredEntries, breakdownType, customCategories]
   );
 
   const partnerBreakdown = useMemo(() => {
-    const monthScoped =
-      monthFilter === 'ALL'
-        ? entries
-        : entries.filter((e) => getMonthKey(e.Date) === monthFilter);
-    return calculatePartnerShares(monthScoped, accounts);
-  }, [entries, accounts, monthFilter]);
+    const scoped = entries.filter((e) => {
+      if (monthFilter !== 'ALL' && getMonthKey(e.Date) !== monthFilter) return false;
+      if (fromDate && e.Date < fromDate) return false;
+      if (toDate && e.Date > toDate) return false;
+      return true;
+    });
+    return calculatePartnerShares(scoped, accounts);
+  }, [entries, accounts, monthFilter, fromDate, toDate]);
 
   const totalBreakdownAmount = useMemo(
     () => categoryBreakdown.reduce((sum, item) => sum + item.amount, 0),
@@ -229,9 +263,23 @@ export function RecordsSection({
     };
   }, [filteredEntries]);
 
+  const periodLabel = useMemo(() => {
+    if (fromDate || toDate) {
+      const start = fromDate ? formatDateDisplay(fromDate) : 'Beginning';
+      const end = toDate ? formatDateDisplay(toDate) : 'Today';
+      return `${start} – ${end}`;
+    }
+    if (monthFilter !== 'ALL') {
+      return formatMonthLabel(monthFilter);
+    }
+    return 'All Time · पूरा हिसाब';
+  }, [fromDate, toDate, monthFilter]);
+
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     monthFilter !== 'ALL' ||
+    fromDate !== '' ||
+    toDate !== '' ||
     typeFilter !== 'ALL' ||
     categoryFilter !== 'ALL' ||
     subCategoryFilter !== 'ALL' ||
@@ -240,105 +288,228 @@ export function RecordsSection({
   const resetAllFilters = () => {
     setSearchQuery('');
     setMonthFilter('ALL');
+    setFromDate('');
+    setToDate('');
     setTypeFilter('ALL');
     setCategoryFilter('ALL');
     setSubCategoryFilter('ALL');
     onSelectAccountFilter('ALL');
   };
 
+  const applyDatePreset = (preset: 'all' | 'today' | 'week' | 'month') => {
+    const today = getTodayISO();
+    setMonthFilter('ALL');
+    if (preset === 'all') {
+      setFromDate('');
+      setToDate('');
+      return;
+    }
+    if (preset === 'today') {
+      setFromDate(today);
+      setToDate(today);
+      return;
+    }
+    if (preset === 'week') {
+      const d = new Date();
+      d.setDate(d.getDate() - 6);
+      const offsetMs = d.getTimezoneOffset() * 60000;
+      const weekAgo = new Date(d.getTime() - offsetMs).toISOString().split('T')[0];
+      setFromDate(weekAgo);
+      setToDate(today);
+      return;
+    }
+    if (preset === 'month') {
+      setFromDate(`${today.slice(0, 7)}-01`);
+      setToDate(today);
+    }
+  };
+
+  const handleCopyWhatsApp = async () => {
+    const text = buildWhatsAppSummary({
+      periodLabel,
+      entries: filteredEntries,
+      allEntries: entries,
+      accounts,
+      customCategories,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {
+      setCopiedSummary(false);
+    }
+  };
+
+  const handleDownloadPdf = () => {
+    try {
+      exportLedgerPdf({
+        periodLabel,
+        selectedAccountFilter,
+        entries: filteredEntries,
+        allEntries: entries,
+        accounts,
+        customCategories,
+      });
+      setDownloadedPdf(true);
+      setTimeout(() => setDownloadedPdf(false), 2000);
+    } catch {
+      setDownloadedPdf(false);
+    }
+  };
+
   return (
     <section
       id="records"
-      className="bg-white border border-slate-200 rounded-xl overflow-hidden scroll-mt-20"
+      className="bg-white border border-slate-200 rounded-xl overflow-hidden scroll-mt-20 print-clean-card"
     >
-      {/* Segmented View Tabs + Export CSV */}
-      <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Ledger Views"
-          className="inline-flex items-center p-1 bg-slate-100 rounded-xl self-start max-w-full overflow-x-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'records'}
-            onClick={() => setActiveTab('records')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeTab === 'records'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Records ({filteredEntries.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'udhar-ledger'}
-            onClick={() => setActiveTab('udhar-ledger')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeTab === 'udhar-ledger'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Udhar / Loan · उधार
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'partner-share'}
-            onClick={() => setActiveTab('partner-share')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeTab === 'partner-share'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Partner % · पार्टनर
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'person-ledger'}
-            onClick={() => setActiveTab('person-ledger')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeTab === 'person-ledger'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Person Ledger
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'category-split'}
-            onClick={() => setActiveTab('category-split')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeTab === 'category-split'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Category Split
-          </button>
+      {/* Print-only Report Banner */}
+      <div className="print-only p-4 border-b border-slate-300">
+        <div className="flex items-baseline justify-between">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">EVS PUBLIC SCHOOL — Financial Report</h1>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Period: {periodLabel} · Entries: {filteredEntries.length}
+              {selectedAccountFilter !== 'ALL' ? ` · Account: ${selectedAccountFilter}` : ''}
+            </p>
+          </div>
+          <p className="text-xs text-slate-500">Printed: {formatDateDisplay(getTodayISO())}</p>
         </div>
+        <div className="mt-2 flex gap-6 text-xs font-semibold">
+          <span>Cash In: {formatINR(filteredTotals.cashIn)}</span>
+          <span>Expense: {formatINR(filteredTotals.expense)}</span>
+          <span>Net: {formatINR(filteredTotals.cashIn - filteredTotals.expense)}</span>
+        </div>
+      </div>
 
-        <button
-          type="button"
-          onClick={() => exportEntriesToCsv(filteredEntries)}
-          disabled={filteredEntries.length === 0}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Export CSV</span>
-        </button>
+      {/* Segmented View Tabs + WhatsApp / Print / Export CSV */}
+      <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col gap-3 no-print">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Ledger Views"
+            className="inline-flex items-center p-1 bg-slate-100 rounded-xl self-start max-w-full overflow-x-auto"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'records'}
+              onClick={() => setActiveTab('records')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'records'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Records ({filteredEntries.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'udhar-ledger'}
+              onClick={() => setActiveTab('udhar-ledger')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'udhar-ledger'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Udhar / Loan · उधार
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'partner-share'}
+              onClick={() => setActiveTab('partner-share')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'partner-share'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Partner % · पार्टनर
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'person-ledger'}
+              onClick={() => setActiveTab('person-ledger')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'person-ledger'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Person Ledger
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'category-split'}
+              onClick={() => setActiveTab('category-split')}
+              className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'category-split'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Category Split
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyWhatsApp}
+              disabled={entries.length === 0}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 text-xs font-semibold text-emerald-900 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {copiedSummary ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>WhatsApp Summary</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={entries.length === 0}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {downloadedPdf ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>PDF Saved!</span>
+                </>
+              ) : (
+                <>
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span>Save PDF · पीडीएफ</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => exportEntriesToCsv(filteredEntries)}
+              disabled={filteredEntries.length === 0}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Search & Filters Toolbar (Visible in Records & Category Split) */}
       {(activeTab === 'records' || activeTab === 'category-split') && (
-        <div className="p-4 sm:px-5 bg-slate-50/70 border-b border-slate-200 space-y-3">
+        <div className="p-4 sm:px-5 bg-slate-50/70 border-b border-slate-200 space-y-3 no-print">
           {/* Search Input */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -346,7 +517,7 @@ export function RecordsSection({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search name, description, or amount... (नाम, विवरण या रकम खोजें)"
+              placeholder="Search name, bill no., description, or amount... (नाम, बिल नं, विवरण या रकम खोजें)"
               className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-700"
             />
           </div>
@@ -356,7 +527,13 @@ export function RecordsSection({
             <select
               aria-label="Filter by Month"
               value={monthFilter}
-              onChange={(e) => setMonthFilter(e.target.value)}
+              onChange={(e) => {
+                setMonthFilter(e.target.value);
+                if (e.target.value !== 'ALL') {
+                  setFromDate('');
+                  setToDate('');
+                }
+              }}
               className="min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-700"
             >
               <option value="ALL">All Months · सभी महीने</option>
@@ -390,7 +567,7 @@ export function RecordsSection({
               className="min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-700"
             >
               <option value="ALL">All Categories · सभी मद</option>
-              {CATEGORIES.map((cat) => (
+              {allCategoriesList.map((cat) => (
                 <option key={cat.id} value={cat.en}>
                   {cat.shortEn}
                 </option>
@@ -412,6 +589,51 @@ export function RecordsSection({
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Date Range Filter + Quick Presets */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 flex-1 min-w-[230px]">
+              <input
+                type="date"
+                aria-label="From Date"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setMonthFilter('ALL');
+                }}
+                className="flex-1 min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              />
+              <span className="text-xs text-slate-400">to</span>
+              <input
+                type="date"
+                aria-label="To Date"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setMonthFilter('ALL');
+                }}
+                className="flex-1 min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all' as const, label: 'All Time' },
+                { id: 'today' as const, label: 'Today' },
+                { id: 'week' as const, label: '7 Days' },
+                { id: 'month' as const, label: 'This Month' },
+              ].map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyDatePreset(preset.id)}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {availableSubCategoryFilters.length > 0 && (
@@ -570,7 +792,7 @@ export function RecordsSection({
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>
-                            {entry.Category} ({getCategoryHindi(entry.Category)})
+                            {entry.Category} ({getCategoryHindi(entry.Category, customCategories)})
                             {entry.Sub_Category ? ` › ${entry.Sub_Category}` : ''}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -579,6 +801,14 @@ export function RecordsSection({
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>{entry.Payment_Mode}</span>
+                          {entry.Bill_No && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono-num text-slate-700">
+                                Bill #{entry.Bill_No}
+                              </span>
+                            </>
+                          )}
                           {entry.syncStatus === 'synced' && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -607,7 +837,7 @@ export function RecordsSection({
                       </span>
 
                       {isConfirmingDelete ? (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 no-print">
                           <button
                             type="button"
                             onClick={() => {
@@ -627,7 +857,7 @@ export function RecordsSection({
                           </button>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1 no-print">
                           <button
                             type="button"
                             aria-label={`Edit ${entry.Description}`}
@@ -744,8 +974,16 @@ export function RecordsSection({
                           ? formatINR(p.remaining)
                           : '₹0 (Settled)'}
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right no-print">
                         <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenPartyStatement(p.party)}
+                            className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold cursor-pointer"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>Statement</span>
+                          </button>
                           {p.remaining > 0 && (
                             <button
                               type="button"
@@ -920,10 +1158,10 @@ export function RecordsSection({
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                       <th className="py-3 px-4">Partner · पार्टनर</th>
-                      <th className="py-3 px-3 text-right">Invested · लगाया पैसा</th>
+                      <th className="py-3 px-3 text-right">Net Capital · कुल पूंजी</th>
                       <th className="py-3 px-3 text-right">Share % · हिस्सा</th>
-                      <th className="py-3 px-3 text-right">Partner Gap · कम / ज़्यादा</th>
-                      <th className="py-3 px-4 text-right">Action</th>
+                      <th className="py-3 px-3 text-right">Partner Gap · 50-50 बराबर</th>
+                      <th className="py-3 px-4 text-right no-print">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -937,8 +1175,15 @@ export function RecordsSection({
                               {getAccountHindi(p.partner)} · {p.entryCount} {p.entryCount === 1 ? 'entry' : 'entries'}
                             </div>
                           </td>
-                          <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900">
-                            {formatINR(p.investedAmount)}
+                          <td className="py-3 px-3 text-right">
+                            <div className="font-mono-num font-bold text-slate-900">
+                              {formatINR(p.investedAmount)}
+                            </div>
+                            {p.withdrawnAmount > 0 && (
+                              <div className="text-[11px] font-mono-num text-slate-500">
+                                In: {formatINR(p.grossInvested)} − Out: {formatINR(p.withdrawnAmount)}
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 px-3 text-right">
                             <div className="inline-flex flex-col items-end gap-1 min-w-[84px]">
@@ -964,17 +1209,25 @@ export function RecordsSection({
                                   : 'text-slate-500'
                             }`}
                           >
-                            {diff > 0
-                              ? `+${formatINR(diff)} (+${p.diffPercentage}% ज़्यादा)`
-                              : diff < 0
-                                ? `${formatINR(diff)} (${p.diffPercentage}% कम)`
-                                : '₹0 (बराबर)'}
+                            <div>
+                              {diff > 0
+                                ? `+${formatINR(diff)} (+${p.diffPercentage}% ज़्यादा)`
+                                : diff < 0
+                                  ? `${formatINR(diff)} (${p.diffPercentage}% कम)`
+                                  : '₹0 (बराबर)'}
+                            </div>
+                            {p.equalizeDirectAmount > 0 && (
+                              <div className="text-[11px] text-amber-800 font-medium">
+                                50-50 Settle: {formatINR(p.equalizeDirectAmount)}
+                              </div>
+                            )}
                           </td>
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 text-right no-print">
                             <button
                               type="button"
                               onClick={() => {
-                                setCategoryFilter(PARTNER_INVESTMENT_CATEGORY);
+                                setCategoryFilter('ALL');
+                                setSubCategoryFilter('ALL');
                                 onSelectAccountFilter(p.partner);
                                 setActiveTab('records');
                               }}

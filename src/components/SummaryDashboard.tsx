@@ -1,5 +1,23 @@
-import { ArrowDownLeft, ArrowUpRight, HandCoins, Landmark, PieChart, Plus, RefreshCw, Users, Wallet } from 'lucide-react';
-import { AccountSummary, PartnerShareItem, UdharSummary } from '../types/finance';
+import { useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  FileText,
+  HandCoins,
+  Landmark,
+  PieChart,
+  Plus,
+  RefreshCw,
+  Scale,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import {
+  AccountSummary,
+  PartnerActionPrefill,
+  PartnerShareItem,
+  UdharSummary,
+} from '../types/finance';
 import { formatINR, getAccountHindi } from '../utils/finance';
 
 interface SummaryDashboardProps {
@@ -14,6 +32,13 @@ interface SummaryDashboardProps {
   partnerShares: PartnerShareItem[];
   udharSummary: UdharSummary;
   onStartUdharRepay: (party: string, amount: number) => void;
+  onOpenPartyStatement: (party: string) => void;
+  onStartPartnerAction: (prefill: Omit<PartnerActionPrefill, 'nonce'>) => void;
+  onDirectEqualizePartners: (
+    topPartner: string,
+    trailingPartner: string,
+    halfAmount: number
+  ) => void;
   selectedAccountFilter: string;
   onSelectAccountFilter: (accountName: string) => void;
   hasWebhook: boolean;
@@ -34,6 +59,9 @@ export function SummaryDashboard({
   partnerShares,
   udharSummary,
   onStartUdharRepay,
+  onOpenPartyStatement,
+  onStartPartnerAction,
+  onDirectEqualizePartners,
   selectedAccountFilter,
   onSelectAccountFilter,
   hasWebhook,
@@ -41,6 +69,7 @@ export function SummaryDashboard({
   lastSyncedAt,
   onTwoWaySync,
 }: SummaryDashboardProps) {
+  const [confirmEqualize, setConfirmEqualize] = useState(false);
   const personAccounts = accounts.filter(
     (a) => a.name !== 'School Cash' && a.name !== 'Online / Bank'
   );
@@ -310,34 +339,120 @@ export function SummaryDashboard({
             </p>
           </div>
 
-          <a
-            href="#quick-entry"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:text-emerald-950 self-start sm:self-auto"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Partner Investment</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() =>
+                onStartPartnerAction({
+                  mode: 'invest',
+                  partner: partnerShares[1]?.partner || partnerShares[0]?.partner || 'Salik',
+                  amount: 0,
+                })
+              }
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:text-emerald-950 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Investment</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onStartPartnerAction({
+                  mode: 'withdraw',
+                  partner: partnerShares[0]?.partner || 'Salik',
+                  amount: 0,
+                })
+              }
+              className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 hover:text-rose-900 cursor-pointer"
+            >
+              <span>Partner Withdrawal · निकासी</span>
+            </button>
+          </div>
         </div>
 
-        {partnerTotalInvested === 0 ? (
+        {partnerTotalInvested === 0 &&
+        partnerShares.every((p) => p.grossInvested === 0 && p.withdrawnAmount === 0) ? (
           <div className="py-4 px-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
             No partner investment entries yet. Choose <strong>Cash In → Partner Investment</strong> in Quick Entry to track each partner&apos;s % share.
           </div>
         ) : (
           <div className="space-y-3">
             {partnerShares.length >= 2 && partnerShares[0].diffAmount > 0 && (
-              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 leading-relaxed">
-                <strong className="text-slate-900">{partnerShares[0].partner}</strong> ने{' '}
-                <strong className="text-slate-900">{partnerShares[0].comparedTo}</strong> से{' '}
-                <strong className="font-mono-num text-emerald-800">
-                  {formatINR(partnerShares[0].diffAmount)} ({partnerShares[0].diffPercentage}% शेयर)
-                </strong>{' '}
-                ज़्यादा लगा रखे हैं · बराबर होने के लिए{' '}
-                <strong className="text-slate-900">{partnerShares[0].comparedTo}</strong> को{' '}
-                <strong className="font-mono-num text-rose-700">
-                  {formatINR(partnerShares[0].diffAmount)}
-                </strong>{' '}
-                और लगाने होंगे।
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3 text-xs sm:text-sm text-slate-800 space-y-2.5">
+                <p className="leading-relaxed">
+                  <strong className="text-slate-900">{partnerShares[0].partner}</strong> ने{' '}
+                  <strong className="text-slate-900">{partnerShares[0].comparedTo}</strong> से{' '}
+                  <strong className="font-mono-num text-emerald-800">
+                    {formatINR(partnerShares[0].diffAmount)} ({partnerShares[0].diffPercentage}% शेयर)
+                  </strong>{' '}
+                  ज़्यादा लगा रखे हैं · स्कूल में बराबर करने के लिए{' '}
+                  <strong className="font-mono-num text-rose-700">
+                    {formatINR(partnerShares[0].diffAmount)}
+                  </strong>{' '}
+                  लगाएं या आपस में सीधे बराबर करने के लिए{' '}
+                  <strong className="text-slate-900">{partnerShares[0].comparedTo}</strong> को{' '}
+                  <strong className="text-slate-900">{partnerShares[0].partner}</strong> को{' '}
+                  <strong className="font-mono-num text-emerald-800">
+                    {formatINR(Math.round(partnerShares[0].diffAmount / 2))}
+                  </strong>{' '}
+                  देने होंगे।
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2 no-print">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onStartPartnerAction({
+                        mode: 'invest',
+                        partner: partnerShares[0].comparedTo,
+                        amount: Math.round(partnerShares[0].diffAmount),
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>
+                      Deposit {formatINR(partnerShares[0].diffAmount)} ({partnerShares[0].comparedTo})
+                    </span>
+                  </button>
+
+                  {confirmEqualize ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDirectEqualizePartners(
+                            partnerShares[0].partner,
+                            partnerShares[0].comparedTo,
+                            Math.round(partnerShares[0].diffAmount / 2)
+                          );
+                          setConfirmEqualize(false);
+                        }}
+                        className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
+                      >
+                        Confirm 50-50 Settle ({formatINR(Math.round(partnerShares[0].diffAmount / 2))})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmEqualize(false)}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmEqualize(true)}
+                      className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg border border-amber-400 bg-white hover:bg-amber-100/70 text-amber-950 text-xs font-semibold cursor-pointer"
+                    >
+                      <Scale className="w-3.5 h-3.5" />
+                      <span>
+                        50-50 Direct Settle ({formatINR(Math.round(partnerShares[0].diffAmount / 2))})
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -404,6 +519,12 @@ export function SummaryDashboard({
                         </span>
                       )}
                     </div>
+
+                    {item.withdrawnAmount > 0 && (
+                      <p className="mt-1 text-[11px] text-slate-500 font-mono-num">
+                        In: {formatINR(item.grossInvested)} − Out: {formatINR(item.withdrawnAmount)}
+                      </p>
+                    )}
                   </button>
                 );
               })}
@@ -511,15 +632,25 @@ export function SummaryDashboard({
                       </span>
                     </div>
 
-                    {p.remaining > 0 && (
+                    <div className="flex items-center gap-2 no-print">
                       <button
                         type="button"
-                        onClick={() => onStartUdharRepay(p.party, p.remaining)}
-                        className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                        onClick={() => onOpenPartyStatement(p.party)}
+                        className="inline-flex items-center justify-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
                       >
-                        Pay / Return · वापस करें
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Statement</span>
                       </button>
-                    )}
+                      {p.remaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onStartUdharRepay(p.party, p.remaining)}
+                          className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Pay / Return · वापस करें
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}

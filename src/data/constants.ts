@@ -128,6 +128,14 @@ export const CATEGORIES: CategoryOption[] = [
     shortHi: 'उधार / लोन वापसी',
     forTypes: ['Expense'],
   },
+  {
+    id: 'Partner Withdrawal',
+    en: 'Partner Withdrawal',
+    hi: 'पार्टनर निकासी (अपना निवेश वापस लिया)',
+    shortEn: 'Partner Withdrawal',
+    shortHi: 'पार्टनर निकासी',
+    forTypes: ['Expense'],
+  },
 
   // Cash In / Income Categories
   {
@@ -190,8 +198,10 @@ export const CATEGORIES: CategoryOption[] = [
 
 export const TRANSFER_CATEGORY = 'Transfer / Settlement';
 export const PARTNER_INVESTMENT_CATEGORY = 'Partner Investment';
+export const PARTNER_WITHDRAWAL_CATEGORY = 'Partner Withdrawal';
 export const LOAN_TAKEN_CATEGORY = 'Loan / Udhar Taken';
 export const LOAN_REPAID_CATEGORY = 'Loan / Udhar Repaid';
+export const DIRECT_SETTLEMENT_ACCOUNT = 'Direct Settlement';
 
 export const SUB_CATEGORIES: Record<string, SubCategoryOption[]> = {
   'Construction & Hardware': [
@@ -416,6 +426,10 @@ export const CATEGORY_QUICK_DESCRIPTIONS: Record<string, string[]> = {
     'Shop Credit Bill Payment',
     'Full Udhar Settlement',
   ],
+  'Partner Withdrawal': [
+    'Partner Capital Withdrawal',
+    '50-50 Partner Mutual Settlement',
+  ],
 };
 
 function getRecentDate(daysAgo: number): string {
@@ -596,7 +610,7 @@ var UDHAR_SHEET = 'Loan_Udhar_Summary';
 
 var TX_HEADERS = [
   'Date', 'Type', 'Category', 'Description', 'Amount',
-  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At', 'Entry_ID', 'Sub_Category'
+  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At', 'Entry_ID', 'Sub_Category', 'Bill_No'
 ];
 
 var DEFAULT_PERSONS = ['School Cash', 'Online / Bank', 'Salik', 'Mujahir Sir'];
@@ -616,6 +630,7 @@ var DEFAULT_CATEGORIES = [
   'Refreshment & Guests',
   'Staff & General',
   'Loan / Udhar Repaid',
+  'Partner Withdrawal',
   'Admission & Tuition Fees',
   'Books & Uniform Sale',
   'Transport & Van Fees',
@@ -648,7 +663,7 @@ function doGet(e) {
     var extraSubCats = [];
 
     if (lastRow > 1) {
-      var values = txSheet.getRange(2, 1, lastRow - 1, 12).getValues();
+      var values = txSheet.getRange(2, 1, lastRow - 1, 13).getValues();
       var dirty = false;
 
       for (var i = 0; i < values.length; i++) {
@@ -690,11 +705,13 @@ function doGet(e) {
         var toVal = String(r[7] || '').trim();
         var modeVal = String(r[8] || 'Cash').trim() === 'Online' ? 'Online' : 'Cash';
         var subCatVal = String(r[11] || '').trim();
+        var billNoVal = String(r[12] || '').trim();
 
         [accVal, fromVal, toVal].forEach(function(a) {
           var isNonAccountMarker =
             !a ||
             a === 'Credit Bill' ||
+            a === 'Direct Settlement' ||
             (typeVal === 'Cash In' && catVal === 'Loan / Udhar Taken' && a === fromVal) ||
             (typeVal === 'Udhar' && (a === fromVal || a === toVal)) ||
             (typeVal === 'Expense' && catVal === 'Loan / Udhar Repaid' && a === toVal);
@@ -708,9 +725,18 @@ function doGet(e) {
         if (catVal && subCatVal) {
           extraSubCats.push({ cat: catVal, sub: subCatVal });
         }
-        if (typeVal === 'Cash In' && catVal === 'Partner Investment') {
+        if (
+          (typeVal === 'Cash In' && catVal === 'Partner Investment') ||
+          (typeVal === 'Expense' && catVal === 'Partner Withdrawal')
+        ) {
           var pName = fromVal || accVal;
-          if (pName && pName !== 'School Cash' && pName !== 'Online / Bank' && extraPartners.indexOf(pName) === -1) {
+          if (
+            pName &&
+            pName !== 'School Cash' &&
+            pName !== 'Online / Bank' &&
+            pName !== 'Direct Settlement' &&
+            extraPartners.indexOf(pName) === -1
+          ) {
             extraPartners.push(pName);
           }
         }
@@ -736,13 +762,14 @@ function doGet(e) {
           From_Account: fromVal,
           To_Account: toVal,
           Payment_Mode: modeVal,
+          Bill_No: billNoVal,
           Created_At: createdAt,
           Entry_ID: entryId
         });
       }
 
       if (dirty) {
-        txSheet.getRange(2, 1, lastRow - 1, 12).setValues(values);
+        txSheet.getRange(2, 1, lastRow - 1, 13).setValues(values);
       }
     }
 
@@ -800,6 +827,7 @@ function doPost(e) {
       var itemType = String(item.Type || 'Expense').trim();
       var itemCat = String(item.Category || '').trim();
       var itemSubCat = String(item.Sub_Category || '').trim();
+      var itemBillNo = String(item.Bill_No || '').trim();
       var rowValues = [
         item.Date || '',
         itemType,
@@ -812,11 +840,12 @@ function doPost(e) {
         item.Payment_Mode || 'Cash',
         item.Created_At || new Date().toISOString(),
         id || ('app-' + new Date().getTime()),
-        itemSubCat
+        itemSubCat,
+        itemBillNo
       ];
 
       if (id && idToRow[id]) {
-        txSheet.getRange(idToRow[id], 1, 1, 12).setValues([rowValues]);
+        txSheet.getRange(idToRow[id], 1, 1, 13).setValues([rowValues]);
       } else {
         txSheet.appendRow(rowValues);
         idToRow[rowValues[10]] = txSheet.getLastRow();
@@ -826,6 +855,7 @@ function doPost(e) {
         var isNonAccountMarker =
           !a ||
           a === 'Credit Bill' ||
+          a === 'Direct Settlement' ||
           (itemType === 'Cash In' && itemCat === 'Loan / Udhar Taken' && a === item.From_Account) ||
           (itemType === 'Udhar' && (a === item.From_Account || a === item.To_Account)) ||
           (itemType === 'Expense' && itemCat === 'Loan / Udhar Repaid' && a === item.To_Account);
@@ -839,9 +869,18 @@ function doPost(e) {
       if (itemCat && itemSubCat) {
         extraSubCats.push({ cat: itemCat, sub: itemSubCat });
       }
-      if (itemType === 'Cash In' && itemCat === 'Partner Investment') {
+      if (
+        (itemType === 'Cash In' && itemCat === 'Partner Investment') ||
+        (itemType === 'Expense' && itemCat === 'Partner Withdrawal')
+      ) {
         var pName = String(item.From_Account || item.Account || '').trim();
-        if (pName && pName !== 'School Cash' && pName !== 'Online / Bank' && extraPartners.indexOf(pName) === -1) {
+        if (
+          pName &&
+          pName !== 'School Cash' &&
+          pName !== 'Online / Bank' &&
+          pName !== 'Direct Settlement' &&
+          extraPartners.indexOf(pName) === -1
+        ) {
           extraPartners.push(pName);
         }
       }
@@ -922,6 +961,10 @@ function ensureAllSheets_(ss) {
       txSheet.getRange(1, 12).setValue('Sub_Category')
         .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
     }
+    if (txSheet.getLastColumn() < 13) {
+      txSheet.getRange(1, 13).setValue('Bill_No')
+        .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
+    }
   }
 
   var accSheet = ss.getSheetByName(ACC_SHEET);
@@ -962,14 +1005,24 @@ function ensureAllSheets_(ss) {
   }
 
   var partnerSheet = ss.getSheetByName(PARTNER_SHEET);
-  var partnerHeaders = ['Partner Name', 'Total Invested (₹)', 'Share (%)', 'Entries', 'Gap vs Top Partner (₹)', 'Share Gap (%)'];
+  var partnerHeaders = [
+    'Partner Name',
+    'Invested (₹)',
+    'Withdrawn (₹)',
+    'Net Capital (₹)',
+    'Share (%)',
+    'Entries',
+    'Gap vs Top Partner (₹)',
+    'Share Gap (%)',
+    '50-50 Equalizer (₹)'
+  ];
   if (!partnerSheet) {
     partnerSheet = ss.insertSheet(PARTNER_SHEET);
     partnerSheet.getRange('A1:B1').setValues([['EVS PUBLIC SCHOOL — PARTNER INVESTMENT', 'TOTAL (INR)']]);
     styleHeader_(partnerSheet, 2);
     partnerSheet.getRange('A2:B2').setValues([[
-      'Total Partner Capital (कुल पार्टनर निवेश)',
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment")'
+      'Total Net Partner Capital (कुल पार्टनर निवेश)',
+      '=SUM(D5:D50)'
     ]]);
     partnerSheet.getRange('B2').setNumberFormat('₹#,##0').setFontWeight('bold');
 
@@ -978,9 +1031,12 @@ function ensureAllSheets_(ss) {
       .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
     partnerSheet.setFrozenRows(4);
   } else {
-    var col5Header = String(partnerSheet.getRange(4, 5).getValue() || '').trim();
-    var col6Header = String(partnerSheet.getRange(4, 6).getValue() || '').trim();
-    if (col5Header !== partnerHeaders[4] || col6Header !== partnerHeaders[5]) {
+    var col9Header = String(partnerSheet.getRange(4, 9).getValue() || '').trim();
+    if (col9Header !== partnerHeaders[8]) {
+      partnerSheet.getRange('A2:B2').setValues([[
+        'Total Net Partner Capital (कुल पार्टनर निवेश)',
+        '=SUM(D5:D50)'
+      ]]);
       partnerSheet.getRange(4, 1, 1, partnerHeaders.length).setValues([partnerHeaders]);
       partnerSheet.getRange(4, 1, 1, partnerHeaders.length)
         .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
@@ -988,12 +1044,7 @@ function ensureAllSheets_(ss) {
       for (var pr = 5; pr <= existingPartnerLastRow; pr++) {
         var existingPartnerName = String(partnerSheet.getRange(pr, 1).getValue() || '').trim();
         if (!existingPartnerName) continue;
-        partnerSheet.getRange(pr, 5, 1, 2).setValues([[
-          '=IF(COUNT($B$5:$B$50)<2,0,IF(B' + pr + '=MAX($B$5:$B$50),B' + pr + '-LARGE($B$5:$B$50,2),B' + pr + '-MAX($B$5:$B$50)))',
-          '=IF(COUNT($C$5:$C$50)<2,0,IF(C' + pr + '=MAX($C$5:$C$50),C' + pr + '-LARGE($C$5:$C$50,2),C' + pr + '-MAX($C$5:$C$50)))'
-        ]]);
-        partnerSheet.getRange(pr, 5).setNumberFormat('+₹#,##0;-₹#,##0;₹0').setFontWeight('bold');
-        partnerSheet.getRange(pr, 6).setNumberFormat('+0.0%;-0.0%;0.0%').setFontWeight('bold');
+        setPartnerRowFormulas_(partnerSheet, pr, existingPartnerName);
       }
     }
   }
@@ -1047,11 +1098,26 @@ function ensureAllSheets_(ss) {
         '0',
         '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Printing & Publicity")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Ground & Maintenance")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Bills, Internet & Rent")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Events & Sports")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Legal & Office")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Refreshment & Guests")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Staff & General")',
         '=B7-C7'
+      ],
+      [
+        'Custom & Other Categories (अन्य व नई कैटेगरी)',
+        '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!E:E)-SUM(B2:B7)-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment")-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken"))',
+        '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!E:E)-SUM(C2:C7)-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal")-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid"))',
+        '=B8-C8'
       ]
     ];
     headsSheet.getRange(2, 1, headsRows.length, 4).setValues(headsRows);
     headsSheet.getRange(2, 2, headsRows.length, 3).setNumberFormat('₹#,##0');
     headsSheet.getRange(2, 4, headsRows.length, 1).setFontWeight('bold');
+  } else if (headsSheet.getLastRow() < 8) {
+    headsSheet.getRange(8, 1, 1, 4).setValues([[
+      'Custom & Other Categories (अन्य व नई कैटेगरी)',
+      '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!E:E)-SUM(B2:B7)-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment")-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken"))',
+      '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!E:E)-SUM(C2:C7)-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal")-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid"))',
+      '=B8-C8'
+    ]]);
+    headsSheet.getRange(8, 2, 1, 3).setNumberFormat('₹#,##0');
+    headsSheet.getRange(8, 4).setFontWeight('bold');
   }
 
   // 7. Loan_Udhar_Summary Sheet (Cash Loans + Credit Bills vs Repaid)
@@ -1147,6 +1213,43 @@ function syncCategorySummaryRows_(ss, extraCategories) {
   });
 }
 
+function setPartnerRowFormulas_(partnerSheet, row, partner) {
+  var investedFormula =
+    '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
+    '+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
+  var withdrawnFormula =
+    '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!G:G,A' + row + ')' +
+    '+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
+  var netFormula = '=B' + row + '-C' + row;
+  var shareFormula = '=IF($B$2>0,D' + row + '/$B$2,0)';
+  var countFormula =
+    '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
+    '+COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')' +
+    '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!G:G,A' + row + ')' +
+    '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
+  var gapAmtFormula = '=IF(COUNT($D$5:$D$50)<2,0,IF(D' + row + '=MAX($D$5:$D$50),D' + row + '-LARGE($D$5:$D$50,2),D' + row + '-MAX($D$5:$D$50)))';
+  var gapPctFormula = '=IF(COUNT($E$5:$E$50)<2,0,IF(E' + row + '=MAX($E$5:$E$50),E' + row + '-LARGE($E$5:$E$50,2),E' + row + '-MAX($E$5:$E$50)))';
+  var eqFormula = '=IF(G' + row + '<0,ABS(G' + row + ')/2,0)';
+
+  partnerSheet.getRange(row, 1, 1, 9).setValues([[
+    partner,
+    investedFormula,
+    withdrawnFormula,
+    netFormula,
+    shareFormula,
+    countFormula,
+    gapAmtFormula,
+    gapPctFormula,
+    eqFormula
+  ]]);
+  partnerSheet.getRange(row, 2, 1, 3).setNumberFormat('₹#,##0');
+  partnerSheet.getRange(row, 4).setFontWeight('bold');
+  partnerSheet.getRange(row, 5).setNumberFormat('0.0%').setFontWeight('bold');
+  partnerSheet.getRange(row, 7).setNumberFormat('+₹#,##0;-₹#,##0;₹0').setFontWeight('bold');
+  partnerSheet.getRange(row, 8).setNumberFormat('+0.0%;-0.0%;0.0%').setFontWeight('bold');
+  partnerSheet.getRange(row, 9).setNumberFormat('₹#,##0').setFontWeight('bold');
+}
+
 function syncPartnerSheetRows_(ss, extraPartners) {
   var partnerSheet = ss.getSheetByName(PARTNER_SHEET);
   if (!partnerSheet) return;
@@ -1162,24 +1265,7 @@ function syncPartnerSheetRows_(ss, extraPartners) {
     if (!partner || existing[partner]) return;
     existing[partner] = true;
     var row = Math.max(partnerSheet.getLastRow() + 1, 5);
-    var investedFormula =
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
-      '+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
-    var countFormula =
-      '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
-      '+COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
-    partnerSheet.getRange(row, 1, 1, 6).setValues([[
-      partner,
-      investedFormula,
-      '=IF($B$2>0,B' + row + '/$B$2,0)',
-      countFormula,
-      '=IF(COUNT($B$5:$B$50)<2,0,IF(B' + row + '=MAX($B$5:$B$50),B' + row + '-LARGE($B$5:$B$50,2),B' + row + '-MAX($B$5:$B$50)))',
-      '=IF(COUNT($C$5:$C$50)<2,0,IF(C' + row + '=MAX($C$5:$C$50),C' + row + '-LARGE($C$5:$C$50,2),C' + row + '-MAX($C$5:$C$50)))'
-    ]]);
-    partnerSheet.getRange(row, 2).setNumberFormat('₹#,##0').setFontWeight('bold');
-    partnerSheet.getRange(row, 3).setNumberFormat('0.0%').setFontWeight('bold');
-    partnerSheet.getRange(row, 5).setNumberFormat('+₹#,##0;-₹#,##0;₹0').setFontWeight('bold');
-    partnerSheet.getRange(row, 6).setNumberFormat('+0.0%;-0.0%;0.0%').setFontWeight('bold');
+    setPartnerRowFormulas_(partnerSheet, row, partner);
   });
 }
 

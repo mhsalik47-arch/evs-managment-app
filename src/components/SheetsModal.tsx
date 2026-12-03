@@ -1,8 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowDownToLine, Check, Copy, RefreshCw, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDownToLine,
+  Check,
+  Copy,
+  Download,
+  RefreshCw,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { GOOGLE_APPS_SCRIPT_TEMPLATE } from '../data/constants';
-import { FinanceEntry, SheetSettings } from '../types/finance';
-import { isValidHttpsUrl } from '../utils/finance';
+import { FinanceEntry, FullAppBackup, SheetSettings } from '../types/finance';
+import { getTodayISO, isValidHttpsUrl } from '../utils/finance';
 
 interface SheetsModalProps {
   isOpen: boolean;
@@ -13,6 +22,8 @@ interface SheetsModalProps {
   isSyncing: boolean;
   onTwoWaySync: (overrideUrl?: string) => Promise<{ ok: boolean; count?: number; error?: string }>;
   onPullOnly: (overrideUrl?: string) => Promise<{ ok: boolean; count?: number; error?: string }>;
+  onBuildBackupPayload: () => FullAppBackup;
+  onRestoreBackup: (backup: FullAppBackup) => void;
   onLoadSampleData: () => void;
   onClearAllData: () => void;
 }
@@ -26,6 +37,8 @@ export function SheetsModal({
   isSyncing,
   onTwoWaySync,
   onPullOnly,
+  onBuildBackupPayload,
+  onRestoreBackup,
   onLoadSampleData,
   onClearAllData,
 }: SheetsModalProps) {
@@ -37,6 +50,7 @@ export function SheetsModal({
   } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -144,9 +158,58 @@ export function SheetsModal({
     }
   };
 
+  const handleDownloadBackup = () => {
+    const payload = onBuildBackupPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8;',
+    });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.setAttribute('download', `EVS_Public_School_Backup_${getTodayISO()}.json`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
+    setStatusMessage({
+      type: 'success',
+      text: `Full backup downloaded (${payload.entries.length} entries + categories + accounts)!`,
+    });
+  };
+
+  const handleRestoreFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as FullAppBackup;
+      if (!parsed || !Array.isArray(parsed.entries)) {
+        setStatusMessage({
+          type: 'error',
+          text: 'Invalid backup file. Please select an EVS Public School .json backup.',
+        });
+        return;
+      }
+      onRestoreBackup(parsed);
+      setStatusMessage({
+        type: 'success',
+        text: `Backup restored successfully (${parsed.entries.length} entries)!`,
+      });
+    } catch {
+      setStatusMessage({
+        type: 'error',
+        text: 'Unable to read backup file. Make sure it is a valid .json file.',
+      });
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 no-print"
       role="dialog"
       aria-modal="true"
       aria-labelledby="sheets-modal-title"
@@ -254,7 +317,7 @@ export function SheetsModal({
                   2-Way Sync Google Apps Script · दोनों तरफ सिंक वाली स्क्रिप्ट
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Auto-creates Transactions, Account_Summary, Partner_Investment, Loan_Udhar_Summary, Category_Summary, SubCategory_Summary, Monthly_Summary &amp; School_Heads_Summary + 2-way sync
+                  Auto-creates Transactions (with Sub_Category &amp; Bill_No), Account_Summary, Partner_Investment (with Withdrawals &amp; 50-50 Equalizer), Loan_Udhar_Summary, Category_Summary, SubCategory_Summary, Monthly_Summary &amp; School_Heads_Summary + 2-way sync
                 </p>
               </div>
               <button
@@ -285,6 +348,43 @@ export function SheetsModal({
             <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-xs overflow-x-auto font-mono-num leading-relaxed max-h-64">
               <code>{GOOGLE_APPS_SCRIPT_TEMPLATE}</code>
             </pre>
+          </div>
+
+          {/* Full JSON Backup & Restore */}
+          <div className="border-t border-slate-200 pt-5 space-y-2.5">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Full App Backup &amp; Restore · पूरा डेटा बैकअप (.json)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Save or restore all entries, custom categories, sub-categories &amp; person accounts offline.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleDownloadBackup}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Backup (.json)</span>
+              </button>
+              <input
+                ref={restoreInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleRestoreFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => restoreInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Restore Backup (.json)</span>
+              </button>
+            </div>
           </div>
 
           {/* Local Sample / Reset Data Controls */}
