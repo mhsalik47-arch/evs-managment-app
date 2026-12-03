@@ -316,72 +316,90 @@ export function SummaryDashboard({
             No partner investment entries yet. Choose <strong>Cash In → Partner Investment</strong> in Quick Entry to track each partner&apos;s % share.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {partnerShares.map((item) => {
-              const isSelected = selectedAccountFilter === item.partner;
-              const diffRounded = Math.round(item.settlementDiff);
+          <div className="space-y-3">
+            {partnerShares.length >= 2 && partnerShares[0].diffAmount > 0 && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 leading-relaxed">
+                <strong className="text-slate-900">{partnerShares[0].partner}</strong> ने{' '}
+                <strong className="text-slate-900">{partnerShares[0].comparedTo}</strong> से{' '}
+                <strong className="font-mono-num text-emerald-800">
+                  {formatINR(partnerShares[0].diffAmount)} ({partnerShares[0].diffPercentage}% शेयर)
+                </strong>{' '}
+                ज़्यादा लगा रखे हैं · बराबर होने के लिए{' '}
+                <strong className="text-slate-900">{partnerShares[0].comparedTo}</strong> को{' '}
+                <strong className="font-mono-num text-rose-700">
+                  {formatINR(partnerShares[0].diffAmount)}
+                </strong>{' '}
+                और लगाने होंगे।
+              </div>
+            )}
 
-              return (
-                <button
-                  key={item.partner}
-                  type="button"
-                  onClick={() =>
-                    onSelectAccountFilter(isSelected ? 'ALL' : item.partner)
-                  }
-                  className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-emerald-50/40 border-emerald-700 ring-1 ring-emerald-700'
-                      : 'bg-slate-50/60 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 truncate">
-                        {item.partner}
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {getAccountHindi(item.partner)} · {item.entryCount} {item.entryCount === 1 ? 'entry' : 'entries'}
-                      </p>
-                    </div>
-                    <span className="text-lg font-bold font-mono-num text-emerald-800 shrink-0">
-                      {item.percentage}%
-                    </span>
-                  </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {partnerShares.map((item) => {
+                const isSelected = selectedAccountFilter === item.partner;
+                const diffAmt = Math.round(item.diffAmount);
 
-                  <div className="mt-2.5 h-2 w-full bg-slate-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-700 rounded-full transition-all"
-                      style={{
-                        width: `${item.investedAmount > 0 ? Math.max(item.percentage, 3) : 0}%`,
-                      }}
-                    />
-                  </div>
-
-                  <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono-num font-bold text-slate-900">
-                      {formatINR(item.investedAmount)}
-                    </span>
-                    {partnerShares.length > 1 && (
-                      <span
-                        className={`font-mono-num text-[11px] font-medium ${
-                          diffRounded > 0
-                            ? 'text-emerald-700'
-                            : diffRounded < 0
-                              ? 'text-amber-700'
-                              : 'text-slate-500'
-                        }`}
-                      >
-                        {diffRounded > 0
-                          ? `+${formatINR(diffRounded)} extra`
-                          : diffRounded < 0
-                            ? `${formatINR(diffRounded)} short`
-                            : 'Equal share'}
+                return (
+                  <button
+                    key={item.partner}
+                    type="button"
+                    onClick={() =>
+                      onSelectAccountFilter(isSelected ? 'ALL' : item.partner)
+                    }
+                    className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-emerald-50/40 border-emerald-700 ring-1 ring-emerald-700'
+                        : 'bg-slate-50/60 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 truncate">
+                          {item.partner}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {getAccountHindi(item.partner)} · {item.entryCount} {item.entryCount === 1 ? 'entry' : 'entries'}
+                        </p>
+                      </div>
+                      <span className="text-lg font-bold font-mono-num text-emerald-800 shrink-0">
+                        {item.percentage}%
                       </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                    </div>
+
+                    <div className="mt-2.5 h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-700 rounded-full transition-all"
+                        style={{
+                          width: `${item.investedAmount > 0 ? Math.max(item.percentage, 3) : 0}%`,
+                        }}
+                      />
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono-num font-bold text-slate-900">
+                        {formatINR(item.investedAmount)}
+                      </span>
+                      {partnerShares.length > 1 && (
+                        <span
+                          className={`font-mono-num text-[11px] font-semibold ${
+                            diffAmt > 0
+                              ? 'text-emerald-700'
+                              : diffAmt < 0
+                                ? 'text-rose-700'
+                                : 'text-slate-500'
+                          }`}
+                        >
+                          {diffAmt > 0
+                            ? `+${formatINR(diffAmt)} (+${item.diffPercentage}% ज़्यादा)`
+                            : diffAmt < 0
+                              ? `${formatINR(diffAmt)} (${item.diffPercentage}% कम)`
+                              : 'Equal · बराबर'}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

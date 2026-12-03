@@ -202,10 +202,7 @@ export function calculatePartnerShares(
     statsMap.set(partnerName, current);
   }
 
-  const partnerCount = statsMap.size;
-  const equalTargetAmount = partnerCount > 0 ? totalInvested / partnerCount : 0;
-
-  const partners: PartnerShareItem[] = Array.from(statsMap.entries())
+  const sortedBase = Array.from(statsMap.entries())
     .map(([partner, stats]) => ({
       partner,
       investedAmount: stats.amount,
@@ -214,10 +211,57 @@ export function calculatePartnerShares(
           ? Math.round((stats.amount / totalInvested) * 1000) / 10
           : 0,
       entryCount: stats.count,
-      equalTargetAmount,
-      settlementDiff: stats.amount - equalTargetAmount,
     }))
     .sort((a, b) => b.investedAmount - a.investedAmount);
+
+  const hasComparison = sortedBase.length >= 2 && totalInvested > 0;
+  const top = sortedBase[0];
+  const runnerUp = sortedBase[1];
+
+  const partners: PartnerShareItem[] = sortedBase.map((item, idx) => {
+    if (!hasComparison || !top || !runnerUp) {
+      return {
+        ...item,
+        diffAmount: 0,
+        diffPercentage: 0,
+        relativeMorePercent: 0,
+        isTop: idx === 0 && item.investedAmount > 0,
+        comparedTo: '',
+      };
+    }
+
+    if (idx === 0) {
+      const diffAmount = item.investedAmount - runnerUp.investedAmount;
+      const diffPercentage =
+        Math.round((item.percentage - runnerUp.percentage) * 10) / 10;
+      const relativeMorePercent =
+        runnerUp.investedAmount > 0
+          ? Math.round((diffAmount / runnerUp.investedAmount) * 1000) / 10
+          : diffAmount > 0
+            ? 100
+            : 0;
+      return {
+        ...item,
+        diffAmount,
+        diffPercentage,
+        relativeMorePercent,
+        isTop: diffAmount > 0,
+        comparedTo: runnerUp.partner,
+      };
+    }
+
+    const diffAmount = item.investedAmount - top.investedAmount;
+    const diffPercentage =
+      Math.round((item.percentage - top.percentage) * 10) / 10;
+    return {
+      ...item,
+      diffAmount,
+      diffPercentage,
+      relativeMorePercent: 0,
+      isTop: false,
+      comparedTo: top.partner,
+    };
+  });
 
   return { totalInvested, partners };
 }

@@ -157,6 +157,33 @@ export function RecordsSection({
     [categoryBreakdown]
   );
 
+  const headComparisons = useMemo(() => {
+    let booksExpense = 0;
+    let booksIncome = 0;
+    let teachersExpense = 0;
+    let transportExpense = 0;
+    let transportIncome = 0;
+
+    for (const e of filteredEntries) {
+      const amt = Number(e.Amount) || 0;
+      if (e.Type === 'Expense' && e.Category === 'Books & Stationery') booksExpense += amt;
+      if (e.Type === 'Cash In' && e.Category === 'Books & Uniform Sale') booksIncome += amt;
+      if (e.Type === 'Expense' && e.Category === 'Teachers & Staff') teachersExpense += amt;
+      if (e.Type === 'Expense' && e.Category === 'Transport & Fuel') transportExpense += amt;
+      if (e.Type === 'Cash In' && e.Category === 'Transport & Van Fees') transportIncome += amt;
+    }
+
+    return {
+      booksExpense,
+      booksIncome,
+      booksNet: booksIncome - booksExpense,
+      teachersExpense,
+      transportExpense,
+      transportIncome,
+      transportNet: transportIncome - transportExpense,
+    };
+  }, [filteredEntries]);
+
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     monthFilter !== 'ALL' ||
@@ -630,79 +657,108 @@ export function RecordsSection({
               No Partner Investment entries for this period. Select <strong>Cash In → Partner Investment</strong> in Quick Entry to log partner capital.
             </div>
           ) : (
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-left border-collapse min-w-[560px]">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                    <th className="py-3 px-4">Partner · पार्टनर</th>
-                    <th className="py-3 px-3 text-right">Invested · लगाया पैसा</th>
-                    <th className="py-3 px-3 text-right">Share % · हिस्सा</th>
-                    <th className="py-3 px-3 text-right">Equal Share Diff · अंतर</th>
-                    <th className="py-3 px-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {partnerBreakdown.partners.map((p) => {
-                    const diff = Math.round(p.settlementDiff);
-                    return (
-                      <tr key={p.partner} className="hover:bg-slate-50/80">
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900">{p.partner}</div>
-                          <div className="text-xs text-slate-500">
-                            {getAccountHindi(p.partner)} · {p.entryCount} {p.entryCount === 1 ? 'entry' : 'entries'}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900">
-                          {formatINR(p.investedAmount)}
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          <div className="inline-flex flex-col items-end gap-1 min-w-[84px]">
-                            <span className="font-mono-num font-bold text-emerald-800">
-                              {p.percentage}%
-                            </span>
-                            <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-emerald-700 rounded-full"
-                                style={{
-                                  width: `${p.investedAmount > 0 ? Math.max(p.percentage, 4) : 0}%`,
-                                }}
-                              />
+            <div className="space-y-3">
+              {partnerBreakdown.partners.length >= 2 &&
+                partnerBreakdown.partners[0].diffAmount > 0 && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs sm:text-sm text-slate-800 leading-relaxed">
+                    <strong className="text-slate-900">
+                      {partnerBreakdown.partners[0].partner}
+                    </strong>{' '}
+                    ने{' '}
+                    <strong className="text-slate-900">
+                      {partnerBreakdown.partners[0].comparedTo}
+                    </strong>{' '}
+                    से{' '}
+                    <strong className="font-mono-num text-emerald-800">
+                      {formatINR(partnerBreakdown.partners[0].diffAmount)} (
+                      {partnerBreakdown.partners[0].diffPercentage}% शेयर)
+                    </strong>{' '}
+                    ज़्यादा लगाए हैं · बराबर होने के लिए{' '}
+                    <strong className="text-slate-900">
+                      {partnerBreakdown.partners[0].comparedTo}
+                    </strong>{' '}
+                    को{' '}
+                    <strong className="font-mono-num text-rose-700">
+                      {formatINR(partnerBreakdown.partners[0].diffAmount)}
+                    </strong>{' '}
+                    और लगाने होंगे।
+                  </div>
+                )}
+
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left border-collapse min-w-[560px]">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                      <th className="py-3 px-4">Partner · पार्टनर</th>
+                      <th className="py-3 px-3 text-right">Invested · लगाया पैसा</th>
+                      <th className="py-3 px-3 text-right">Share % · हिस्सा</th>
+                      <th className="py-3 px-3 text-right">Partner Gap · कम / ज़्यादा</th>
+                      <th className="py-3 px-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {partnerBreakdown.partners.map((p) => {
+                      const diff = Math.round(p.diffAmount);
+                      return (
+                        <tr key={p.partner} className="hover:bg-slate-50/80">
+                          <td className="py-3 px-4">
+                            <div className="font-semibold text-slate-900">{p.partner}</div>
+                            <div className="text-xs text-slate-500">
+                              {getAccountHindi(p.partner)} · {p.entryCount} {p.entryCount === 1 ? 'entry' : 'entries'}
                             </div>
-                          </div>
-                        </td>
-                        <td
-                          className={`py-3 px-3 text-right font-mono-num text-xs font-semibold ${
-                            diff > 0
-                              ? 'text-emerald-700'
-                              : diff < 0
-                                ? 'text-amber-700'
-                                : 'text-slate-500'
-                          }`}
-                        >
-                          {diff > 0
-                            ? `+${formatINR(diff)}`
-                            : diff < 0
-                              ? formatINR(diff)
-                              : '₹0'}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCategoryFilter(PARTNER_INVESTMENT_CATEGORY);
-                              onSelectAccountFilter(p.partner);
-                              setActiveTab('records');
-                            }}
-                            className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono-num font-bold text-slate-900">
+                            {formatINR(p.investedAmount)}
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            <div className="inline-flex flex-col items-end gap-1 min-w-[84px]">
+                              <span className="font-mono-num font-bold text-emerald-800">
+                                {p.percentage}%
+                              </span>
+                              <div className="w-20 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-emerald-700 rounded-full"
+                                  style={{
+                                    width: `${p.investedAmount > 0 ? Math.max(p.percentage, 4) : 0}%`,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                          <td
+                            className={`py-3 px-3 text-right font-mono-num text-xs font-semibold ${
+                              diff > 0
+                                ? 'text-emerald-700'
+                                : diff < 0
+                                  ? 'text-rose-700'
+                                  : 'text-slate-500'
+                            }`}
                           >
-                            View Entries
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                            {diff > 0
+                              ? `+${formatINR(diff)} (+${p.diffPercentage}% ज़्यादा)`
+                              : diff < 0
+                                ? `${formatINR(diff)} (${p.diffPercentage}% कम)`
+                                : '₹0 (बराबर)'}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCategoryFilter(PARTNER_INVESTMENT_CATEGORY);
+                                onSelectAccountFilter(p.partner);
+                                setActiveTab('records');
+                              }}
+                              className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
+                            >
+                              View Entries
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
@@ -747,6 +803,47 @@ export function RecordsSection({
               >
                 Cash In · आमद
               </button>
+            </div>
+          </div>
+
+          {/* School Heads Comparison: Notebooks/Books, Teachers, Transport */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <p className="text-xs font-semibold text-slate-800">
+                Notebooks &amp; Books · किताब/नोटबुक
+              </p>
+              <div className="mt-1.5 flex items-center justify-between text-xs text-slate-600">
+                <span>In: <strong className="font-mono-num text-emerald-700">{formatINR(headComparisons.booksIncome)}</strong></span>
+                <span>Out: <strong className="font-mono-num text-rose-700">{formatINR(headComparisons.booksExpense)}</strong></span>
+              </div>
+              <p className={`mt-1 text-xs font-mono-num font-bold ${headComparisons.booksNet >= 0 ? 'text-emerald-800' : 'text-slate-800'}`}>
+                Net: {formatINR(headComparisons.booksNet)}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <p className="text-xs font-semibold text-slate-800">
+                Teachers &amp; Staff · टीचर व स्टाफ
+              </p>
+              <p className="mt-1.5 text-base font-bold font-mono-num text-rose-700">
+                {formatINR(headComparisons.teachersExpense)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Total teacher &amp; staff expense
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <p className="text-xs font-semibold text-slate-800">
+                Transport &amp; Van · वैन व ईंधन
+              </p>
+              <div className="mt-1.5 flex items-center justify-between text-xs text-slate-600">
+                <span>In: <strong className="font-mono-num text-emerald-700">{formatINR(headComparisons.transportIncome)}</strong></span>
+                <span>Out: <strong className="font-mono-num text-rose-700">{formatINR(headComparisons.transportExpense)}</strong></span>
+              </div>
+              <p className={`mt-1 text-xs font-mono-num font-bold ${headComparisons.transportNet >= 0 ? 'text-emerald-800' : 'text-slate-800'}`}>
+                Net: {formatINR(headComparisons.transportNet)}
+              </p>
             </div>
           </div>
 

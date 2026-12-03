@@ -15,68 +15,151 @@ export const ACCOUNT_LABELS_HI: Record<string, string> = {
 };
 
 export const CATEGORIES: CategoryOption[] = [
+  // Expense Categories
+  {
+    id: 'Books & Stationery',
+    en: 'Books & Stationery',
+    hi: 'किताबें, नोटबुक्स व स्टेशनरी (कॉपियाँ, चॉक, मार्कर)',
+    shortEn: 'Books & Stationery',
+    shortHi: 'किताबें व नोटबुक्स',
+    forTypes: ['Expense'],
+  },
+  {
+    id: 'Teachers & Staff',
+    en: 'Teachers & Staff',
+    hi: 'टीचर व स्टाफ खर्च (सैलरी, टीचर पर खर्च, एडवांस)',
+    shortEn: 'Teachers & Staff',
+    shortHi: 'टीचर व स्टाफ',
+    forTypes: ['Expense'],
+  },
   {
     id: 'Construction & Hardware',
     en: 'Construction & Hardware',
     hi: 'निर्माण व हार्डवेयर (सिमेंट, ACP, मिस्त्री आदि)',
     shortEn: 'Construction & Hardware',
     shortHi: 'निर्माण व हार्डवेयर',
-    forTypes: ['Expense', 'Cash In'],
+    forTypes: ['Expense'],
+  },
+  {
+    id: 'Furniture & Setup',
+    en: 'Furniture & Setup',
+    hi: 'फर्नीचर व क्लासरूम (डेस्क-बेंच, व्हाइटबोर्ड, अलमारी)',
+    shortEn: 'Furniture & Setup',
+    shortHi: 'फर्नीचर व सेटअप',
+    forTypes: ['Expense'],
   },
   {
     id: 'Electrical & Electronics',
     en: 'Electrical & Electronics',
-    hi: 'बिजली व इलेक्ट्रॉनिक्स',
+    hi: 'बिजली व इलेक्ट्रॉनिक्स (लाइट, पंखे, वायरिंग)',
     shortEn: 'Electrical & Electronics',
     shortHi: 'बिजली व इलेक्ट्रॉनिक्स',
-    forTypes: ['Expense', 'Cash In'],
+    forTypes: ['Expense'],
+  },
+  {
+    id: 'Transport & Fuel',
+    en: 'Transport & Fuel',
+    hi: 'वाहन व ईंधन (वैन डीजल/पेट्रोल, किराया, रिपेयर)',
+    shortEn: 'Transport & Fuel',
+    shortHi: 'वाहन व डीजल',
+    forTypes: ['Expense'],
   },
   {
     id: 'Printing & Publicity',
     en: 'Printing & Publicity',
-    hi: 'प्रिंटिंग व प्रचार (फ्लेक्स, पंपलेट, नोटबुक आदि)',
+    hi: 'प्रिंटिंग व प्रचार (फ्लेक्स, पंपलेट, पोस्टर)',
     shortEn: 'Printing & Publicity',
     shortHi: 'प्रिंटिंग व प्रचार',
-    forTypes: ['Expense', 'Cash In'],
+    forTypes: ['Expense'],
   },
   {
     id: 'Ground & Maintenance',
     en: 'Ground & Maintenance',
-    hi: 'मेंटेनेंस व ग्राउंड (घास कटाई आदि)',
+    hi: 'मेंटेनेंस व ग्राउंड (घास कटाई, सफाई)',
     shortEn: 'Ground & Maintenance',
     shortHi: 'मेंटेनेंस व ग्राउंड',
-    forTypes: ['Expense', 'Cash In'],
+    forTypes: ['Expense'],
+  },
+  {
+    id: 'Bills, Internet & Rent',
+    en: 'Bills, Internet & Rent',
+    hi: 'बिजली बिल, वाई-फाई व किराया',
+    shortEn: 'Bills, Internet & Rent',
+    shortHi: 'बिल, इंटरनेट व किराया',
+    forTypes: ['Expense'],
+  },
+  {
+    id: 'Events & Sports',
+    en: 'Events & Sports',
+    hi: 'कार्यक्रम व खेलकूद (15 अगस्त, फंक्शन, मेडल)',
+    shortEn: 'Events & Sports',
+    shortHi: 'कार्यक्रम व खेलकूद',
+    forTypes: ['Expense'],
   },
   {
     id: 'Legal & Office',
     en: 'Legal & Office',
-    hi: 'कानूनी व ऑफिस (वकील, टोल टैक्स आदि)',
+    hi: 'कानूनी व ऑफिस (वकील, टोल टैक्स, कागज़ात)',
     shortEn: 'Legal & Office',
     shortHi: 'कानूनी व ऑफिस',
-    forTypes: ['Expense', 'Cash In'],
+    forTypes: ['Expense'],
   },
   {
     id: 'Refreshment & Guests',
     en: 'Refreshment & Guests',
-    hi: 'मेहमाननवाजी / रिफ्रेशमेंट',
+    hi: 'मेहमाननवाजी / रिफ्रेशमेंट (चाय-नाश्ता)',
     shortEn: 'Refreshment & Guests',
-    shortHi: 'मेहमाननवाजी / रिफ्रेशमेंट',
-    forTypes: ['Expense', 'Cash In'],
+    shortHi: 'मेहमाननवाजी',
+    forTypes: ['Expense'],
   },
   {
     id: 'Staff & General',
     en: 'Staff & General',
-    hi: 'स्टाफ व अन्य',
-    shortEn: 'Staff & General',
-    shortHi: 'स्टाफ व अन्य',
-    forTypes: ['Expense', 'Cash In'],
+    hi: 'अन्य सामान्य खर्च',
+    shortEn: 'General & Other',
+    shortHi: 'अन्य खर्च',
+    forTypes: ['Expense'],
+  },
+
+  // Cash In / Income Categories
+  {
+    id: 'Admission & Tuition Fees',
+    en: 'Admission & Tuition Fees',
+    hi: 'एडमिशन व ट्यूशन फीस (मासिक फीस)',
+    shortEn: 'Admission & Tuition Fees',
+    shortHi: 'एडमिशन व ट्यूशन फीस',
+    forTypes: ['Cash In'],
+  },
+  {
+    id: 'Books & Uniform Sale',
+    en: 'Books & Uniform Sale',
+    hi: 'नोटबुक्स, किताबें व ड्रेस से आमद',
+    shortEn: 'Books & Uniform Sale',
+    shortHi: 'नोटबुक / किताब आमद',
+    forTypes: ['Cash In'],
+  },
+  {
+    id: 'Transport & Van Fees',
+    en: 'Transport & Van Fees',
+    hi: 'वैन व ट्रांसपोर्ट फीस',
+    shortEn: 'Transport & Van Fees',
+    shortHi: 'वैन / ट्रांसपोर्ट फीस',
+    forTypes: ['Cash In'],
+  },
+  {
+    id: 'Exam & Other Fees',
+    en: 'Exam & Other Fees',
+    hi: 'एग्ज़ाम, आई-कार्ड व अन्य फीस',
+    shortEn: 'Exam & Other Fees',
+    shortHi: 'एग्ज़ाम व अन्य फीस',
+    forTypes: ['Cash In'],
   },
   {
     id: 'School Fund & Fees',
     en: 'School Fund & Fees',
-    hi: 'स्कूल फंड व फीस आमद',
+    hi: 'स्कूल फंड व सामान्य आमद',
     shortEn: 'School Fund & Fees',
-    shortHi: 'स्कूल फंड / फीस',
+    shortHi: 'स्कूल फंड / सामान्य',
     forTypes: ['Cash In'],
   },
   {
@@ -95,22 +178,124 @@ export const PARTNER_INVESTMENT_CATEGORY = 'Partner Investment';
 export const QUICK_DESCRIPTIONS: Record<string, string[]> = {
   'Cash In': [
     'Partner Capital Investment',
-    'School Fund Deposit',
     'Student Fees Collection',
-    'Management Contribution',
+    'Notebooks Sold to Students',
+    'School Fund Deposit',
   ],
   'Expense': [
+    'Notebooks Purchased (नोटबुक्स लीं)',
+    'Teacher Expense (टीचर के ऊपर खर्च)',
     'Danish Mistri',
     'Salman Flex',
     'ACP Behat',
-    'Electrician & Wire',
-    'Grass Cutting Labour',
-    'Tea & Snacks for Guests',
+    'School Van Diesel',
   ],
   'Transfer': [
     'Cash Handover / Settlement',
     'Bank Deposit',
     'Advance for Site Expense',
+  ],
+};
+
+export const CATEGORY_QUICK_DESCRIPTIONS: Record<string, string[]> = {
+  'Books & Stationery': [
+    'Notebooks Purchased (नोटबुक्स लीं)',
+    'Textbooks & Syllabus Set',
+    'Chalk, Markers & Duster',
+    'Attendance Registers & Exam Papers',
+  ],
+  'Teachers & Staff': [
+    'Teacher Expense (टीचर के ऊपर खर्च)',
+    'Teacher Salary Payment',
+    'Teacher Travel / Training Expense',
+    'Staff Advance / Helper Salary',
+  ],
+  'Construction & Hardware': [
+    'Danish Mistri',
+    'ACP Behat',
+    'Cement, Sand & Hardware',
+    'Plumbing & Paint Material',
+  ],
+  'Furniture & Setup': [
+    'Student Desks & Benches',
+    'Whiteboard & Stand',
+    'Teacher Chair & Table',
+    'Almirah / Water Cooler',
+  ],
+  'Electrical & Electronics': [
+    'Classroom LED Lights & Fans',
+    'Electrician & Wiring',
+    'Inverter / Battery Setup',
+    'Mic / Speaker / CCTV',
+  ],
+  'Transport & Fuel': [
+    'School Van Diesel / Petrol',
+    'Driver Salary / Expense',
+    'Vehicle Repair & Servicing',
+    'Auto / Travel Fare',
+  ],
+  'Printing & Publicity': [
+    'Salman Flex — Banners',
+    'Admission Pamphlets & Prospectus',
+    'ID Cards & Receipt Books',
+    'Hoarding / Wall Painting',
+  ],
+  'Ground & Maintenance': [
+    'Playground Grass Cutting',
+    'School Cleaning & Sweeping',
+    'Gate & Boundary Repair',
+    'Garden & Water Tank Cleaning',
+  ],
+  'Bills, Internet & Rent': [
+    'Electricity Bill',
+    'Wi-Fi / Internet Recharge',
+    'Generator Diesel',
+    'Building / Premises Rent',
+  ],
+  'Events & Sports': [
+    '15 Aug / 26 Jan Function',
+    'Annual Function & Stage',
+    'Sports Items (Bat, Ball, Carrom)',
+    'Medals, Trophies & Certificates',
+  ],
+  'Legal & Office': [
+    'Advocate / Recognition File Fee',
+    'Toll Tax & Conveyance',
+    'Notary & Stamp Paper',
+    'Office Stationery & Printing',
+  ],
+  'Refreshment & Guests': [
+    'Guests Tea & Snacks',
+    'Parents Meeting Refreshment',
+    'Staff Tea & Water',
+    'Sweets Distribution',
+  ],
+  'Admission & Tuition Fees': [
+    'Monthly Tuition Fee Collection',
+    'New Admission Fees',
+    'Registration Form Fees',
+  ],
+  'Books & Uniform Sale': [
+    'Notebooks Sold to Students',
+    'Books & Diary Set Sale',
+    'School Uniform / Tie / Belt Sale',
+  ],
+  'Transport & Van Fees': [
+    'Monthly Van / Bus Fees',
+  ],
+  'Exam & Other Fees': [
+    'Half-Yearly / Annual Exam Fees',
+    'ID Card & Diary Charges',
+    'TC / Certificate Fee',
+  ],
+  'School Fund & Fees': [
+    'School Fund Deposit',
+    'Management Contribution',
+  ],
+  'Partner Investment': [
+    'Partner Capital Investment',
+    'Building & Setup Capital',
+    'Monthly Expense Contribution',
   ],
 };
 
@@ -153,7 +338,7 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
     id: 'evs-sample-2',
     Date: getRecentDate(5),
     Type: 'Cash In',
-    Category: 'School Fund & Fees',
+    Category: 'Admission & Tuition Fees',
     Description: 'Admission & Tuition Fee Counter Collection',
     Amount: 45000,
     Account: 'School Cash',
@@ -223,9 +408,9 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
     id: 'evs-sample-7',
     Date: getRecentDate(1),
     Type: 'Expense',
-    Category: 'Printing & Publicity',
-    Description: 'Salman Flex — School Admission Banners & Pamphlets',
-    Amount: 6400,
+    Category: 'Books & Stationery',
+    Description: 'Notebooks Purchased (नोटबुक्स लीं) — 500 Copies Bundle',
+    Amount: 12000,
     Account: 'Salik',
     From_Account: '',
     To_Account: '',
@@ -237,9 +422,9 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
     id: 'evs-sample-8',
     Date: getRecentDate(1),
     Type: 'Expense',
-    Category: 'Ground & Maintenance',
-    Description: 'Playground Grass Cutting & Leveling',
-    Amount: 2800,
+    Category: 'Teachers & Staff',
+    Description: 'Teacher Expense (टीचर के ऊपर खर्च) — Travel & Staff Tea',
+    Amount: 2400,
     Account: 'Mujahir Sir',
     From_Account: '',
     To_Account: '',
@@ -250,24 +435,10 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
   {
     id: 'evs-sample-9',
     Date: getRecentDate(0),
-    Type: 'Expense',
-    Category: 'Electrical & Electronics',
-    Description: 'Classroom LED Lights & Main Switch Wiring',
-    Amount: 4200,
-    Account: 'Online / Bank',
-    From_Account: '',
-    To_Account: '',
-    Payment_Mode: 'Online',
-    Created_At: new Date().toISOString(),
-    syncStatus: 'local',
-  },
-  {
-    id: 'evs-sample-10',
-    Date: getRecentDate(0),
-    Type: 'Expense',
-    Category: 'Refreshment & Guests',
-    Description: 'Parents & Inspection Guests Tea & Snacks',
-    Amount: 850,
+    Type: 'Cash In',
+    Category: 'Books & Uniform Sale',
+    Description: 'Notebooks Sold to Students — Counter Collection',
+    Amount: 7500,
     Account: 'School Cash',
     From_Account: '',
     To_Account: '',
@@ -275,16 +446,32 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
     Created_At: new Date().toISOString(),
     syncStatus: 'local',
   },
+  {
+    id: 'evs-sample-10',
+    Date: getRecentDate(0),
+    Type: 'Expense',
+    Category: 'Printing & Publicity',
+    Description: 'Salman Flex — School Admission Banners & Pamphlets',
+    Amount: 6400,
+    Account: 'Online / Bank',
+    From_Account: '',
+    To_Account: '',
+    Payment_Mode: 'Online',
+    Created_At: new Date().toISOString(),
+    syncStatus: 'local',
+  },
 ];
 
-export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// EVS PUBLIC SCHOOL — 2-Way Sync + Auto-Creating Google Sheets Script
+export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// EVS PUBLIC SCHOOL — 2-Way Sync + Auto-Creating Multi-Sheet Script
 // App <-> Google Sheet दोनों तरफ से Update, Add और Delete अपने-आप सिंक होंगे!
+// सारी Sheets (Transactions, Account_Summary, Partner_Investment, Category_Summary, Monthly_Summary, School_Heads_Summary) अपने-आप बन जाएंगी!
 
 var TX_SHEET = 'Transactions';
 var ACC_SHEET = 'Account_Summary';
 var CAT_SHEET = 'Category_Summary';
 var MON_SHEET = 'Monthly_Summary';
 var PARTNER_SHEET = 'Partner_Investment';
+var HEADS_SHEET = 'School_Heads_Summary';
 
 var TX_HEADERS = [
   'Date', 'Type', 'Category', 'Description', 'Amount',
@@ -294,13 +481,23 @@ var TX_HEADERS = [
 var DEFAULT_PERSONS = ['School Cash', 'Online / Bank', 'Salik', 'Mujahir Sir'];
 var DEFAULT_PARTNERS = ['Salik', 'Mujahir Sir'];
 var DEFAULT_CATEGORIES = [
+  'Books & Stationery',
+  'Teachers & Staff',
   'Construction & Hardware',
+  'Furniture & Setup',
   'Electrical & Electronics',
+  'Transport & Fuel',
   'Printing & Publicity',
   'Ground & Maintenance',
+  'Bills, Internet & Rent',
+  'Events & Sports',
   'Legal & Office',
   'Refreshment & Guests',
   'Staff & General',
+  'Admission & Tuition Fees',
+  'Books & Uniform Sale',
+  'Transport & Van Fees',
+  'Exam & Other Fees',
   'School Fund & Fees',
   'Partner Investment'
 ];
@@ -331,7 +528,6 @@ function doGet(e) {
 
       for (var i = 0; i < values.length; i++) {
         var r = values[i];
-        // Skip completely blank rows
         if (!r[0] && !r[1] && !r[3] && !r[4]) continue;
 
         var dateStr = '';
@@ -353,7 +549,6 @@ function doGet(e) {
           dirty = true;
         }
 
-        // Auto-assign Entry_ID for rows manually added inside Google Sheets
         var entryId = r[10] ? String(r[10]).trim() : '';
         if (!entryId) {
           entryId = 'sheet-' + (new Date().getTime()) + '-' + (i + 2);
@@ -580,6 +775,7 @@ function ensureAllSheets_(ss) {
   }
 
   var partnerSheet = ss.getSheetByName(PARTNER_SHEET);
+  var partnerHeaders = ['Partner Name', 'Total Invested (₹)', 'Share (%)', 'Entries', 'Gap vs Top Partner (₹)', 'Share Gap (%)'];
   if (!partnerSheet) {
     partnerSheet = ss.insertSheet(PARTNER_SHEET);
     partnerSheet.getRange('A1:B1').setValues([['EVS PUBLIC SCHOOL — PARTNER INVESTMENT', 'TOTAL (INR)']]);
@@ -590,13 +786,86 @@ function ensureAllSheets_(ss) {
     ]]);
     partnerSheet.getRange('B2').setNumberFormat('₹#,##0').setFontWeight('bold');
 
-    var partnerHeaders = ['Partner Name', 'Total Invested (₹)', 'Share (%)', 'Entries', 'Equal Share Diff'];
     partnerSheet.getRange(4, 1, 1, partnerHeaders.length).setValues([partnerHeaders]);
     partnerSheet.getRange(4, 1, 1, partnerHeaders.length)
       .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
     partnerSheet.setFrozenRows(4);
+  } else {
+    var col5Header = String(partnerSheet.getRange(4, 5).getValue() || '').trim();
+    var col6Header = String(partnerSheet.getRange(4, 6).getValue() || '').trim();
+    if (col5Header !== partnerHeaders[4] || col6Header !== partnerHeaders[5]) {
+      partnerSheet.getRange(4, 1, 1, partnerHeaders.length).setValues([partnerHeaders]);
+      partnerSheet.getRange(4, 1, 1, partnerHeaders.length)
+        .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
+      var existingPartnerLastRow = partnerSheet.getLastRow();
+      for (var pr = 5; pr <= existingPartnerLastRow; pr++) {
+        var existingPartnerName = String(partnerSheet.getRange(pr, 1).getValue() || '').trim();
+        if (!existingPartnerName) continue;
+        partnerSheet.getRange(pr, 5, 1, 2).setValues([[
+          '=IF(COUNT($B$5:$B$50)<2,0,IF(B' + pr + '=MAX($B$5:$B$50),B' + pr + '-LARGE($B$5:$B$50,2),B' + pr + '-MAX($B$5:$B$50)))',
+          '=IF(COUNT($C$5:$C$50)<2,0,IF(C' + pr + '=MAX($C$5:$C$50),C' + pr + '-LARGE($C$5:$C$50,2),C' + pr + '-MAX($C$5:$C$50)))'
+        ]]);
+        partnerSheet.getRange(pr, 5).setNumberFormat('+₹#,##0;-₹#,##0;₹0').setFontWeight('bold');
+        partnerSheet.getRange(pr, 6).setNumberFormat('+0.0%;-0.0%;0.0%').setFontWeight('bold');
+      }
+    }
   }
   syncPartnerSheetRows_(ss, []);
+
+  // 6. School_Heads_Summary Sheet (Books/Notebooks P&L, Teachers/Staff, Fees, Transport, Building)
+  var headsSheet = ss.getSheetByName(HEADS_SHEET);
+  if (!headsSheet) {
+    headsSheet = ss.insertSheet(HEADS_SHEET);
+    headsSheet.getRange('A1:D1').setValues([[
+      'School Head · मुख्य मद',
+      'Income (आमद)',
+      'Expense (खर्च)',
+      'Net (आमद - खर्च)'
+    ]]);
+    styleHeader_(headsSheet, 4);
+
+    var headsRows = [
+      [
+        'Books, Notebooks & Uniform (किताबें व नोटबुक्स)',
+        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Books & Uniform Sale")',
+        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Books & Stationery")',
+        '=B2-C2'
+      ],
+      [
+        'Teachers & Staff (टीचर व स्टाफ खर्च)',
+        '0',
+        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Teachers & Staff")',
+        '=B3-C3'
+      ],
+      [
+        'Student Fees (एडमिशन, ट्यूशन व एग्ज़ाम फीस)',
+        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Admission & Tuition Fees")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Exam & Other Fees")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"School Fund & Fees")',
+        '0',
+        '=B4-C4'
+      ],
+      [
+        'Transport & Van (वैन फीस बनाम डीजल/खर्च)',
+        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Transport & Van Fees")',
+        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Transport & Fuel")',
+        '=B5-C5'
+      ],
+      [
+        'Building, Furniture & Setup (निर्माण व फर्नीचर)',
+        '0',
+        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Construction & Hardware")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Furniture & Setup")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Electrical & Electronics")',
+        '=B6-C6'
+      ],
+      [
+        'Operations, Bills, Publicity & Events (बिल, प्रचार व अन्य)',
+        '0',
+        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Printing & Publicity")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Ground & Maintenance")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Bills, Internet & Rent")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Events & Sports")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Legal & Office")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Refreshment & Guests")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Staff & General")',
+        '=B7-C7'
+      ]
+    ];
+    headsSheet.getRange(2, 1, headsRows.length, 4).setValues(headsRows);
+    headsSheet.getRange(2, 2, headsRows.length, 3).setNumberFormat('₹#,##0');
+    headsSheet.getRange(2, 4, headsRows.length, 1).setFontWeight('bold');
+  }
 
   return txSheet;
 }
@@ -675,16 +944,18 @@ function syncPartnerSheetRows_(ss, extraPartners) {
     var countFormula =
       '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
       '+COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
-    partnerSheet.getRange(row, 1, 1, 5).setValues([[
+    partnerSheet.getRange(row, 1, 1, 6).setValues([[
       partner,
       investedFormula,
       '=IF($B$2>0,B' + row + '/$B$2,0)',
       countFormula,
-      '=IF(COUNTA($A$5:$A$50)>0,B' + row + '-($B$2/COUNTA($A$5:$A$50)),0)'
+      '=IF(COUNT($B$5:$B$50)<2,0,IF(B' + row + '=MAX($B$5:$B$50),B' + row + '-LARGE($B$5:$B$50,2),B' + row + '-MAX($B$5:$B$50)))',
+      '=IF(COUNT($C$5:$C$50)<2,0,IF(C' + row + '=MAX($C$5:$C$50),C' + row + '-LARGE($C$5:$C$50,2),C' + row + '-MAX($C$5:$C$50)))'
     ]]);
     partnerSheet.getRange(row, 2).setNumberFormat('₹#,##0').setFontWeight('bold');
     partnerSheet.getRange(row, 3).setNumberFormat('0.0%').setFontWeight('bold');
-    partnerSheet.getRange(row, 5).setNumberFormat('+₹#,##0;-₹#,##0;₹0');
+    partnerSheet.getRange(row, 5).setNumberFormat('+₹#,##0;-₹#,##0;₹0').setFontWeight('bold');
+    partnerSheet.getRange(row, 6).setNumberFormat('+0.0%;-0.0%;0.0%').setFontWeight('bold');
   });
 }
 

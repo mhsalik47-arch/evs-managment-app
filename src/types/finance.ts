@@ -63,8 +63,11 @@ export interface PartnerShareItem {
   investedAmount: number;
   percentage: number;
   entryCount: number;
-  equalTargetAmount: number;
-  settlementDiff: number;
+  diffAmount: number;
+  diffPercentage: number;
+  relativeMorePercent: number;
+  isTop: boolean;
+  comparedTo: string;
 }
 
 export interface SheetSettings {

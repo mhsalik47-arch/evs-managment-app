@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import {
   CATEGORIES,
+  CATEGORY_QUICK_DESCRIPTIONS,
   PARTNER_INVESTMENT_CATEGORY,
   QUICK_DESCRIPTIONS,
   TRANSFER_CATEGORY,
@@ -99,18 +100,17 @@ export function QuickEntryForm({
     setEntryType(type);
     setErrorMsg('');
     if (type === 'Cash In') {
-      if (
-        category !== PARTNER_INVESTMENT_CATEGORY &&
-        category !== 'School Fund & Fees'
-      ) {
-        setCategory('School Fund & Fees');
+      const cashInValid = CATEGORIES.some(
+        (c) => c.en === category && c.forTypes.includes('Cash In')
+      );
+      if (!cashInValid) {
+        setCategory('Admission & Tuition Fees');
       }
     } else if (type === 'Expense') {
-      if (
-        category === 'School Fund & Fees' ||
-        category === PARTNER_INVESTMENT_CATEGORY ||
-        category === TRANSFER_CATEGORY
-      ) {
+      const expenseValid = CATEGORIES.some(
+        (c) => c.en === category && c.forTypes.includes('Expense')
+      );
+      if (!expenseValid) {
         setCategory(CATEGORIES[0].en);
       }
     }
@@ -230,7 +230,12 @@ export function QuickEntryForm({
   const availableCategories = CATEGORIES.filter((cat) =>
     cat.forTypes.includes(entryType)
   );
-  const suggestions = QUICK_DESCRIPTIONS[entryType] || [];
+  const suggestions =
+    entryType === 'Transfer'
+      ? QUICK_DESCRIPTIONS['Transfer'] || []
+      : CATEGORY_QUICK_DESCRIPTIONS[category] ||
+        QUICK_DESCRIPTIONS[entryType] ||
+        [];
 
   return (
     <section
@@ -399,7 +404,43 @@ export function QuickEntryForm({
           </div>
         </div>
 
-        {/* 3. Account / Person OR Partner Investment OR Transfer */}
+        {/* 3. Category Selection (for Cash In & Expense) */}
+        {entryType !== 'Transfer' && (
+          <div>
+            <label
+              htmlFor="entry-category"
+              className="block text-xs font-semibold text-slate-700 mb-1.5"
+            >
+              Category · मद / कैटेगरी
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {availableCategories.map((cat) => {
+                const active = category === cat.en;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => handleSelectCategory(cat.en)}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-emerald-50 border-emerald-700 text-emerald-950'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold leading-tight">
+                      {cat.shortEn}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 leading-tight">
+                      {cat.hi}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 4. Account / Person OR Partner Investment OR Transfer */}
         {entryType === 'Transfer' ? (
           <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
             <div className="flex items-center justify-between">
@@ -639,42 +680,6 @@ export function QuickEntryForm({
                       }`}
                     >
                       {getAccountHindi(acc)}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* 4. Category Selection (for Cash In & Expense) */}
-        {entryType !== 'Transfer' && (
-          <div>
-            <label
-              htmlFor="entry-category"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
-            >
-              Category · मद / कैटेगरी
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {availableCategories.map((cat) => {
-                const active = category === cat.en;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => handleSelectCategory(cat.en)}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-emerald-50 border-emerald-700 text-emerald-950'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold leading-tight">
-                      {cat.shortEn}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 leading-tight">
-                      {cat.hi}
                     </div>
                   </button>
                 );
