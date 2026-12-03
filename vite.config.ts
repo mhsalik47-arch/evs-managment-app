@@ -84,6 +84,22 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'strip-pwa-dev-hmr-when-disabled',
+        apply: 'serve',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html: string) {
+            if (process.env.DISABLE_HMR === 'true') {
+              return html.replace(
+                /<script id="vite-plugin-pwa:register-dev-sw"[\s\S]*?<\/script>\s*/g,
+                ''
+              );
+            }
+            return html;
+          },
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
