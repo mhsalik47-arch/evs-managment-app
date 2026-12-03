@@ -15,12 +15,14 @@ import {
   LOAN_TAKEN_CATEGORY,
   PARTNER_INVESTMENT_CATEGORY,
   QUICK_DESCRIPTIONS,
+  SUB_CATEGORIES,
   TRANSFER_CATEGORY,
 } from '../data/constants';
 import {
   EntryType,
   FinanceEntry,
   PaymentMode,
+  SubCategoryOption,
   UdharPartySummary,
   UdharRepayPrefill,
 } from '../types/finance';
@@ -30,9 +32,11 @@ type UdharSubMode = 'taken' | 'credit' | 'repaid';
 
 interface QuickEntryFormProps {
   accounts: string[];
+  customSubCategories: Record<string, string[]>;
   udharParties: UdharPartySummary[];
   repayPrefill: UdharRepayPrefill | null;
   onAddAccount: (newName: string) => void;
+  onAddSubCategory: (category: string, newSub: string) => void;
   onSaveEntry: (
     data:
       | Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>
@@ -45,9 +49,11 @@ interface QuickEntryFormProps {
 
 export function QuickEntryForm({
   accounts,
+  customSubCategories,
   udharParties,
   repayPrefill,
   onAddAccount,
+  onAddSubCategory,
   onSaveEntry,
   editingEntry,
   onCancelEdit,
@@ -62,6 +68,7 @@ export function QuickEntryForm({
   const [date, setDate] = useState<string>(getTodayISO());
   const [amount, setAmount] = useState<string>('');
   const [category, setCategory] = useState<string>(CATEGORIES[0].en);
+  const [subCategory, setSubCategory] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [account, setAccount] = useState<string>('School Cash');
   const [partnerName, setPartnerName] = useState<string>(
@@ -75,6 +82,8 @@ export function QuickEntryForm({
 
   const [showAddAccount, setShowAddAccount] = useState(false);
   const [newAccountName, setNewAccountName] = useState('');
+  const [showAddSubCat, setShowAddSubCat] = useState(false);
+  const [newSubCatName, setNewSubCatName] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
 
@@ -137,6 +146,7 @@ export function QuickEntryForm({
 
       setDate(editingEntry.Date);
       setAmount(String(editingEntry.Amount));
+      setSubCategory(editingEntry.Sub_Category || '');
       setDescription(editingEntry.Description);
       setAccount(editingEntry.Account || accounts[0] || 'School Cash');
       if (
@@ -163,6 +173,7 @@ export function QuickEntryForm({
       setToAccount(editingEntry.To_Account || 'Salik');
       setPaymentMode(editingEntry.Payment_Mode);
       setPaidFromOwnPocket(false);
+      setShowAddSubCat(false);
       setErrorMsg('');
     }
   }, [editingEntry, accounts]);
@@ -170,6 +181,7 @@ export function QuickEntryForm({
   const handleTypeChange = (type: EntryType) => {
     setEntryType(type);
     setErrorMsg('');
+    setShowAddSubCat(false);
     if (type !== 'Expense' && type !== 'Udhar') {
       setPaidFromOwnPocket(false);
     }
@@ -182,6 +194,7 @@ export function QuickEntryForm({
       );
       if (!cashInValid) {
         setCategory('Admission & Tuition Fees');
+        setSubCategory('');
       }
     } else if (type === 'Expense' || type === 'Udhar') {
       const expenseValid = CATEGORIES.some(
@@ -192,6 +205,7 @@ export function QuickEntryForm({
       );
       if (!expenseValid) {
         setCategory(CATEGORIES[0].en);
+        setSubCategory('');
       }
     }
   };
@@ -200,17 +214,33 @@ export function QuickEntryForm({
     if (catEn === LOAN_TAKEN_CATEGORY) {
       setEntryType('Udhar');
       setUdharSubMode('taken');
+      setSubCategory('');
       return;
     }
     if (catEn === LOAN_REPAID_CATEGORY) {
       setEntryType('Udhar');
       setUdharSubMode('repaid');
+      setSubCategory('');
       return;
+    }
+    if (catEn !== category) {
+      setSubCategory('');
+      setShowAddSubCat(false);
     }
     setCategory(catEn);
     if (catEn === PARTNER_INVESTMENT_CATEGORY) {
+      setSubCategory('');
       setPaymentMode(depositAccount === 'School Cash' ? 'Cash' : 'Online');
     }
+  };
+
+  const handleCreateSubCategory = () => {
+    const trimmed = newSubCatName.trim();
+    if (!trimmed) return;
+    onAddSubCategory(category, trimmed);
+    setSubCategory(trimmed);
+    setNewSubCatName('');
+    setShowAddSubCat(false);
   };
 
   const handleSelectAccount = (accName: string) => {
@@ -298,6 +328,7 @@ export function QuickEntryForm({
             Date: entryDate,
             Type: 'Cash In',
             Category: LOAN_TAKEN_CATEGORY,
+            Sub_Category: '',
             Description: udharDesc,
             Amount: roundedAmount,
             Account: account,
@@ -313,6 +344,7 @@ export function QuickEntryForm({
             Date: entryDate,
             Type: 'Udhar',
             Category: category,
+            Sub_Category: subCategory.trim(),
             Description: udharDesc,
             Amount: roundedAmount,
             Account: '',
@@ -328,6 +360,7 @@ export function QuickEntryForm({
             Date: entryDate,
             Type: 'Cash In',
             Category: PARTNER_INVESTMENT_CATEGORY,
+            Sub_Category: '',
             Description: `Direct Udhar Payment by ${account} to ${cleanParty}`,
             Amount: roundedAmount,
             Account: account,
@@ -339,6 +372,7 @@ export function QuickEntryForm({
             Date: entryDate,
             Type: 'Expense',
             Category: LOAN_REPAID_CATEGORY,
+            Sub_Category: '',
             Description: udharDesc,
             Amount: roundedAmount,
             Account: account,
@@ -353,6 +387,7 @@ export function QuickEntryForm({
             Date: entryDate,
             Type: 'Expense',
             Category: LOAN_REPAID_CATEGORY,
+            Sub_Category: '',
             Description: udharDesc,
             Amount: roundedAmount,
             Account: account,
@@ -367,6 +402,7 @@ export function QuickEntryForm({
       if (!editingEntry) {
         setAmount('');
         setDescription('');
+        setSubCategory('');
         setUdharParty('');
         setPaidFromOwnPocket(false);
         setSavedNotice(
@@ -397,13 +433,16 @@ export function QuickEntryForm({
           ? partnerName
           : '';
 
+    const resolvedSubCategory =
+      entryType === 'Transfer' || isPartnerInvestment ? '' : subCategory.trim();
+
     const cleanDescription =
       description.trim() ||
       (entryType === 'Transfer'
         ? `${fromAccount} to ${toAccount}`
         : isPartnerInvestment
           ? `Partner Investment — ${partnerName}`
-          : category);
+          : resolvedSubCategory || category);
 
     if (isPartnerExpense && paidFromOwnPocket) {
       onSaveEntry([
@@ -411,6 +450,7 @@ export function QuickEntryForm({
           Date: entryDate,
           Type: 'Cash In',
           Category: PARTNER_INVESTMENT_CATEGORY,
+          Sub_Category: '',
           Description: `Direct Expense by ${account} — ${cleanDescription}`,
           Amount: roundedAmount,
           Account: account,
@@ -422,6 +462,7 @@ export function QuickEntryForm({
           Date: entryDate,
           Type: 'Expense',
           Category: category,
+          Sub_Category: resolvedSubCategory,
           Description: cleanDescription,
           Amount: roundedAmount,
           Account: account,
@@ -433,6 +474,7 @@ export function QuickEntryForm({
 
       setAmount('');
       setDescription('');
+      setSubCategory('');
       setPaidFromOwnPocket(false);
       setSavedNotice(
         `Saved! ${account} का खर्च व Partner Investment दोनों सेव हो गए`
@@ -446,6 +488,7 @@ export function QuickEntryForm({
         Date: entryDate,
         Type: entryType,
         Category: entryType === 'Transfer' ? TRANSFER_CATEGORY : category,
+        Sub_Category: resolvedSubCategory,
         Description: cleanDescription,
         Amount: roundedAmount,
         Account: resolvedAccount,
@@ -459,6 +502,7 @@ export function QuickEntryForm({
     if (!editingEntry) {
       setAmount('');
       setDescription('');
+      setSubCategory('');
       setPaidFromOwnPocket(false);
       setSavedNotice('Entry saved! एंट्री सफलतापूर्वक सेव हो गई');
       setTimeout(() => setSavedNotice(''), 3000);
@@ -470,6 +514,34 @@ export function QuickEntryForm({
       ? cat.forTypes.includes('Expense') && cat.en !== LOAN_REPAID_CATEGORY
       : cat.forTypes.includes(entryType)
   );
+  const showCategorySection =
+    entryType === 'Cash In' ||
+    entryType === 'Expense' ||
+    (entryType === 'Udhar' && udharSubMode === 'credit');
+  const showSubCategorySection =
+    showCategorySection &&
+    !isPartnerInvestment &&
+    category !== LOAN_TAKEN_CATEGORY &&
+    category !== LOAN_REPAID_CATEGORY;
+
+  const presetSubCategories: SubCategoryOption[] = SUB_CATEGORIES[category] || [];
+  const customSubList: SubCategoryOption[] = (customSubCategories[category] || [])
+    .filter(
+      (customName) =>
+        !presetSubCategories.some(
+          (p) => p.en.toLowerCase() === customName.toLowerCase()
+        )
+    )
+    .map((customName) => ({
+      id: customName,
+      en: customName,
+      hi: 'कस्टम सब-कैटेगरी',
+    }));
+  const availableSubCategories: SubCategoryOption[] = [
+    ...presetSubCategories,
+    ...customSubList,
+  ];
+
   const suggestions =
     entryType === 'Transfer'
       ? QUICK_DESCRIPTIONS['Transfer'] || []
@@ -775,43 +847,120 @@ export function QuickEntryForm({
           </div>
         )}
 
-        {/* 3B. Category Selection (Cash In, Expense, or Udhar Credit Bill) */}
-        {(entryType === 'Cash In' ||
-          entryType === 'Expense' ||
-          (entryType === 'Udhar' && udharSubMode === 'credit')) && (
-          <div>
-            <label
-              htmlFor="entry-category"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
-            >
-              {entryType === 'Udhar'
-                ? 'Bill Category · किस काम/सामान का उधार बिल है'
-                : 'Category · मद / कैटेगरी'}
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {availableCategories.map((cat) => {
-                const active = category === cat.en;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => handleSelectCategory(cat.en)}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-emerald-50 border-emerald-700 text-emerald-950'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold leading-tight">
-                      {cat.shortEn}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 leading-tight">
-                      {cat.hi}
-                    </div>
-                  </button>
-                );
-              })}
+        {/* 3B. Category & Sub-Category Selection (Cash In, Expense, or Udhar Credit Bill) */}
+        {showCategorySection && (
+          <div className="space-y-3">
+            <div>
+              <label
+                htmlFor="entry-category"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                {entryType === 'Udhar'
+                  ? 'Bill Category · किस काम/सामान का उधार बिल है'
+                  : 'Category · मद / कैटेगरी'}
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {availableCategories.map((cat) => {
+                  const active = category === cat.en;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => handleSelectCategory(cat.en)}
+                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-emerald-50 border-emerald-700 text-emerald-950'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold leading-tight">
+                        {cat.shortEn}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 leading-tight">
+                        {cat.hi}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {showSubCategorySection && (
+              <div className="bg-slate-50/90 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Sub-Category · सब-कैटेगरी{' '}
+                    <span className="font-normal text-slate-500">(Optional)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddSubCat((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:text-emerald-950 cursor-pointer py-0.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Sub-Category</span>
+                  </button>
+                </div>
+
+                {showAddSubCat && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder={`New sub-category for ${category}...`}
+                      value={newSubCatName}
+                      onChange={(e) => setNewSubCatName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleCreateSubCategory();
+                        }
+                      }}
+                      className="flex-1 min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCreateSubCategory}
+                      className="min-h-[40px] px-3.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
+
+                {availableSubCategories.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {availableSubCategories.map((sub) => {
+                      const active = subCategory === sub.en;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() =>
+                            setSubCategory((prev) => (prev === sub.en ? '' : sub.en))
+                          }
+                          className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-slate-900 border-slate-900 text-white'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold leading-tight">
+                            {sub.en}
+                          </div>
+                          <div
+                            className={`text-[11px] leading-tight mt-0.5 ${
+                              active ? 'text-slate-300' : 'text-slate-500'
+                            }`}
+                          >
+                            {sub.hi}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

@@ -16,6 +16,7 @@ import {
   LOAN_REPAID_CATEGORY,
   LOAN_TAKEN_CATEGORY,
   SAMPLE_ENTRIES,
+  SUB_CATEGORIES,
 } from './data/constants';
 import { FinanceEntry, SheetSettings, UdharRepayPrefill } from './types/finance';
 import {
@@ -31,6 +32,7 @@ import {
 const STORAGE_KEYS = {
   ENTRIES: 'evs_school_finance_entries_v1',
   ACCOUNTS: 'evs_school_finance_accounts_v1',
+  SUB_CATEGORIES: 'evs_school_custom_subcategories_v1',
   SETTINGS: 'evs_school_sheet_settings_v1',
   PENDING_DELETES: 'evs_school_pending_deletes_v1',
 };
@@ -97,9 +99,27 @@ function loadPendingDeletes(): string[] {
   return [];
 }
 
+function loadInitialCustomSubCategories(): Record<string, string[]> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SUB_CATEGORIES);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, string[]>;
+      }
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+  return {};
+}
+
 export default function App() {
   const [entries, setEntries] = useState<FinanceEntry[]>(loadInitialEntries);
   const [accounts, setAccounts] = useState<string[]>(loadInitialAccounts);
+  const [customSubCategories, setCustomSubCategories] = useState<
+    Record<string, string[]>
+  >(loadInitialCustomSubCategories);
   const [sheetSettings, setSheetSettings] = useState<SheetSettings>(
     loadInitialSettings
   );
@@ -140,6 +160,17 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(
+        STORAGE_KEYS.SUB_CATEGORIES,
+        JSON.stringify(customSubCategories)
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }, [customSubCategories]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(sheetSettings));
     } catch {
       // Ignore quota errors
@@ -159,6 +190,8 @@ export default function App() {
 
   const mergeAccountsFromEntries = useCallback((rows: FinanceEntry[]) => {
     const discovered = new Set<string>();
+    const discoveredSubCats = new Map<string, Set<string>>();
+
     rows.forEach((r) => {
       if (r.Account?.trim()) discovered.add(r.Account.trim());
       const fromTrim = r.From_Account?.trim();
@@ -173,9 +206,44 @@ export default function App() {
         toTrim === 'Credit Bill' ||
         (r.Type === 'Expense' && r.Category === LOAN_REPAID_CATEGORY);
       if (toTrim && !isToUdharMarker) discovered.add(toTrim);
+
+      const catTrim = r.Category?.trim();
+      const subTrim = r.Sub_Category?.trim();
+      if (catTrim && subTrim) {
+        const presets = SUB_CATEGORIES[catTrim] || [];
+        const isPreset = presets.some(
+          (p) =>
+            p.en.toLowerCase() === subTrim.toLowerCase() ||
+            p.id.toLowerCase() === subTrim.toLowerCase()
+        );
+        if (!isPreset) {
+          if (!discoveredSubCats.has(catTrim)) {
+            discoveredSubCats.set(catTrim, new Set<string>());
+          }
+          discoveredSubCats.get(catTrim)!.add(subTrim);
+        }
+      }
     });
-    if (discovered.size === 0) return;
-    setAccounts((prev) => Array.from(new Set([...prev, ...discovered])));
+
+    if (discovered.size > 0) {
+      setAccounts((prev) => Array.from(new Set([...prev, ...discovered])));
+    }
+
+    if (discoveredSubCats.size > 0) {
+      setCustomSubCategories((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        discoveredSubCats.forEach((subs, cat) => {
+          const existing = next[cat] || [];
+          const merged = Array.from(new Set([...existing, ...subs]));
+          if (merged.length !== existing.length) {
+            next[cat] = merged;
+            changed = true;
+          }
+        });
+        return changed ? next : prev;
+      });
+    }
   }, []);
 
   const performPullOnly = useCallback(
@@ -373,6 +441,27 @@ export default function App() {
     setAccounts((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
   };
 
+  const handleAddSubCategory = (category: string, newSub: string) => {
+    const cleanCat = category.trim();
+    const cleanSub = newSub.trim();
+    if (!cleanCat || !cleanSub) return;
+    const presets = SUB_CATEGORIES[cleanCat] || [];
+    const matchesPreset = presets.some(
+      (p) => p.en.toLowerCase() === cleanSub.toLowerCase()
+    );
+    if (matchesPreset) return;
+    setCustomSubCategories((prev) => {
+      const existing = prev[cleanCat] || [];
+      if (existing.some((s) => s.toLowerCase() === cleanSub.toLowerCase())) {
+        return prev;
+      }
+      return {
+        ...prev,
+        [cleanCat]: [...existing, cleanSub],
+      };
+    });
+  };
+
   const handleSaveEntry = async (
     data:
       | Omit<FinanceEntry, 'id' | 'Created_At' | 'syncStatus'>
@@ -527,9 +616,11 @@ export default function App() {
           <div className="lg:col-span-5">
             <QuickEntryForm
               accounts={accounts}
+              customSubCategories={customSubCategories}
               udharParties={udharSummary.parties}
               repayPrefill={repayPrefill}
               onAddAccount={handleAddAccount}
+              onAddSubCategory={handleAddSubCategory}
               onSaveEntry={handleSaveEntry}
               editingEntry={editingEntry}
               onCancelEdit={() => setEditingEntry(null)}
@@ -540,6 +631,7 @@ export default function App() {
             <RecordsSection
               entries={entries}
               accounts={accounts}
+              customSubCategories={customSubCategories}
               accountSummaries={summary.accounts}
               udharSummary={udharSummary}
               onStartUdharRepay={handleStartUdharRepay}

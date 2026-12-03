@@ -5,6 +5,7 @@ import {
   LOAN_REPAID_CATEGORY,
   LOAN_TAKEN_CATEGORY,
   PARTNER_INVESTMENT_CATEGORY,
+  SUB_CATEGORIES,
   TRANSFER_CATEGORY,
 } from '../data/constants';
 import {
@@ -13,6 +14,7 @@ import {
   FinanceEntry,
   GoogleSheetRowPayload,
   PartnerShareItem,
+  SubCategoryBreakdownItem,
   UdharPartyKind,
   UdharPartySummary,
   UdharSummary,
@@ -61,6 +63,22 @@ export function getCategoryHindi(categoryEn: string): string {
   }
   const found = CATEGORIES.find((c) => c.en === categoryEn || c.id === categoryEn);
   return found ? found.shortHi : categoryEn;
+}
+
+export function getSubCategoryHindi(subCatEn: string, categoryEn?: string): string {
+  const clean = subCatEn.trim();
+  if (!clean) return 'अन्य / बिना सब-कैटेगरी';
+  if (categoryEn && SUB_CATEGORIES[categoryEn]) {
+    const match = SUB_CATEGORIES[categoryEn].find(
+      (s) => s.en === clean || s.id === clean
+    );
+    if (match) return match.hi;
+  }
+  for (const list of Object.values(SUB_CATEGORIES)) {
+    const match = list.find((s) => s.en === clean || s.id === clean);
+    if (match) return match.hi;
+  }
+  return clean;
 }
 
 export function getAccountHindi(accountName: string): string {
@@ -155,24 +173,67 @@ export function calculateCategoryBreakdown(
 ): CategoryBreakdownItem[] {
   const filtered = entries.filter((e) => e.Type === type);
   const total = filtered.reduce((sum, e) => sum + (Number(e.Amount) || 0), 0);
-  const map = new Map<string, { amount: number; count: number }>();
+  const map = new Map<
+    string,
+    {
+      amount: number;
+      count: number;
+      hasSubCats: boolean;
+      subMap: Map<string, { amount: number; count: number }>;
+    }
+  >();
 
   for (const entry of filtered) {
     const key = entry.Category || 'Staff & General';
-    const current = map.get(key) || { amount: 0, count: 0 };
-    current.amount += Number(entry.Amount) || 0;
+    const amt = Number(entry.Amount) || 0;
+    const subKey = (entry.Sub_Category || '').trim();
+    const current = map.get(key) || {
+      amount: 0,
+      count: 0,
+      hasSubCats: false,
+      subMap: new Map<string, { amount: number; count: number }>(),
+    };
+    current.amount += amt;
     current.count += 1;
+    if (subKey) {
+      current.hasSubCats = true;
+    }
+    const existingSub = current.subMap.get(subKey) || { amount: 0, count: 0 };
+    existingSub.amount += amt;
+    existingSub.count += 1;
+    current.subMap.set(subKey, existingSub);
     map.set(key, current);
   }
 
   return Array.from(map.entries())
-    .map(([category, stats]) => ({
-      category,
-      labelHi: getCategoryHindi(category),
-      amount: stats.amount,
-      percentage: total > 0 ? Math.round((stats.amount / total) * 100) : 0,
-      count: stats.count,
-    }))
+    .map(([category, stats]) => {
+      let subCategories: SubCategoryBreakdownItem[] = [];
+      if (stats.hasSubCats) {
+        subCategories = Array.from(stats.subMap.entries())
+          .map(([subKey, subStats]) => ({
+            subCategory: subKey || 'Other / Unspecified',
+            labelHi: subKey
+              ? getSubCategoryHindi(subKey, category)
+              : 'अन्य / बिना सब-कैटेगरी',
+            amount: subStats.amount,
+            percentage:
+              stats.amount > 0
+                ? Math.round((subStats.amount / stats.amount) * 100)
+                : 0,
+            count: subStats.count,
+          }))
+          .sort((a, b) => b.amount - a.amount);
+      }
+
+      return {
+        category,
+        labelHi: getCategoryHindi(category),
+        amount: stats.amount,
+        percentage: total > 0 ? Math.round((stats.amount / total) * 100) : 0,
+        count: stats.count,
+        subCategories,
+      };
+    })
     .sort((a, b) => b.amount - a.amount);
 }
 
@@ -372,6 +433,7 @@ export function toGoogleSheetPayload(entry: FinanceEntry): GoogleSheetRowPayload
     Date: entry.Date,
     Type: entry.Type,
     Category: entry.Category,
+    Sub_Category: entry.Sub_Category || '',
     Description: entry.Description,
     Amount: entry.Amount,
     Account: entry.Account,
@@ -489,6 +551,7 @@ export async function pullFromGoogleSheet(
         Date: String(r.Date || getTodayISO()).slice(0, 10),
         Type: validType,
         Category: String(r.Category || 'Staff & General'),
+        Sub_Category: String(r.Sub_Category || '').trim(),
         Description: String(r.Description || ''),
         Amount: Number(r.Amount) || 0,
         Account: String(r.Account || ''),
@@ -514,6 +577,7 @@ export function exportEntriesToCsv(entries: FinanceEntry[]): void {
     'Date',
     'Type',
     'Category',
+    'Sub_Category',
     'Description',
     'Amount',
     'Account',
@@ -536,6 +600,7 @@ export function exportEntriesToCsv(entries: FinanceEntry[]): void {
       e.Date,
       e.Type,
       e.Category,
+      e.Sub_Category || '',
       e.Description,
       e.Amount,
       e.Account,

@@ -15,6 +15,7 @@ import {
   LOAN_REPAID_CATEGORY,
   LOAN_TAKEN_CATEGORY,
   PARTNER_INVESTMENT_CATEGORY,
+  SUB_CATEGORIES,
   TRANSFER_CATEGORY,
 } from '../data/constants';
 import {
@@ -33,11 +34,13 @@ import {
   getAccountHindi,
   getCategoryHindi,
   getMonthKey,
+  getSubCategoryHindi,
 } from '../utils/finance';
 
 interface RecordsSectionProps {
   entries: FinanceEntry[];
   accounts: string[];
+  customSubCategories?: Record<string, string[]>;
   accountSummaries: AccountSummary[];
   udharSummary: UdharSummary;
   onStartUdharRepay: (party: string, amount: number) => void;
@@ -57,6 +60,7 @@ type ActiveTab =
 export function RecordsSection({
   entries,
   accounts,
+  customSubCategories = {},
   accountSummaries,
   udharSummary,
   onStartUdharRepay,
@@ -70,8 +74,22 @@ export function RecordsSection({
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
   const [typeFilter, setTypeFilter] = useState<'ALL' | EntryType>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [subCategoryFilter, setSubCategoryFilter] = useState<string>('ALL');
   const [breakdownType, setBreakdownType] = useState<'Expense' | 'Cash In'>('Expense');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const availableSubCategoryFilters = useMemo(() => {
+    if (categoryFilter === 'ALL') return [];
+    const set = new Set<string>();
+    (SUB_CATEGORIES[categoryFilter] || []).forEach((s) => set.add(s.en));
+    (customSubCategories[categoryFilter] || []).forEach((s) => set.add(s));
+    entries.forEach((e) => {
+      if (e.Category === categoryFilter && e.Sub_Category?.trim()) {
+        set.add(e.Sub_Category.trim());
+      }
+    });
+    return Array.from(set);
+  }, [categoryFilter, customSubCategories, entries]);
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
@@ -99,6 +117,12 @@ export function RecordsSection({
         if (categoryFilter !== 'ALL' && entry.Category !== categoryFilter) {
           return false;
         }
+        if (
+          subCategoryFilter !== 'ALL' &&
+          (entry.Sub_Category || '').trim() !== subCategoryFilter
+        ) {
+          return false;
+        }
 
         if (selectedAccountFilter === 'SCHOOL_COMBINED') {
           const involvesSchool =
@@ -121,6 +145,7 @@ export function RecordsSection({
           const haystack = [
             entry.Description,
             entry.Category,
+            entry.Sub_Category || '',
             entry.Account,
             entry.From_Account,
             entry.To_Account,
@@ -140,6 +165,7 @@ export function RecordsSection({
     monthFilter,
     typeFilter,
     categoryFilter,
+    subCategoryFilter,
     selectedAccountFilter,
     searchQuery,
   ]);
@@ -208,6 +234,7 @@ export function RecordsSection({
     monthFilter !== 'ALL' ||
     typeFilter !== 'ALL' ||
     categoryFilter !== 'ALL' ||
+    subCategoryFilter !== 'ALL' ||
     selectedAccountFilter !== 'ALL';
 
   const resetAllFilters = () => {
@@ -215,6 +242,7 @@ export function RecordsSection({
     setMonthFilter('ALL');
     setTypeFilter('ALL');
     setCategoryFilter('ALL');
+    setSubCategoryFilter('ALL');
     onSelectAccountFilter('ALL');
   };
 
@@ -355,7 +383,10 @@ export function RecordsSection({
             <select
               aria-label="Filter by Category"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setSubCategoryFilter('ALL');
+              }}
               className="min-h-[42px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-700"
             >
               <option value="ALL">All Categories · सभी मद</option>
@@ -382,6 +413,26 @@ export function RecordsSection({
               ))}
             </select>
           </div>
+
+          {availableSubCategoryFilters.length > 0 && (
+            <div>
+              <select
+                aria-label="Filter by Sub-Category"
+                value={subCategoryFilter}
+                onChange={(e) => setSubCategoryFilter(e.target.value)}
+                className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-700"
+              >
+                <option value="ALL">
+                  All Sub-Categories in {categoryFilter} · सभी सब-कैटेगरी
+                </option>
+                {availableSubCategoryFilters.map((sub) => (
+                  <option key={sub} value={sub}>
+                    {sub} ({getSubCategoryHindi(sub, categoryFilter)})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Filtered Summary Line */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-600">
@@ -520,6 +571,7 @@ export function RecordsSection({
                           <span aria-hidden="true">·</span>
                           <span>
                             {entry.Category} ({getCategoryHindi(entry.Category)})
+                            {entry.Sub_Category ? ` › ${entry.Sub_Category}` : ''}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-medium text-slate-700">
@@ -1059,6 +1111,33 @@ export function RecordsSection({
                       style={{ width: `${Math.max(item.percentage, 2)}%` }}
                     />
                   </div>
+
+                  {item.subCategories.length > 0 && (
+                    <div className="mt-3 pl-3 sm:pl-4 border-l-2 border-slate-200 space-y-1.5">
+                      {item.subCategories.map((sub) => (
+                        <div
+                          key={sub.subCategory}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0 text-slate-700 truncate">
+                            <span className="font-medium text-slate-800">
+                              ↳ {sub.subCategory}
+                            </span>{' '}
+                            <span className="text-slate-500">
+                              ({sub.labelHi}) · {sub.count}{' '}
+                              {sub.count === 1 ? 'entry' : 'entries'}
+                            </span>
+                          </div>
+                          <div className="font-mono-num text-slate-800 font-semibold shrink-0">
+                            {formatINR(sub.amount)}{' '}
+                            <span className="text-slate-400 font-normal">
+                              ({sub.percentage}%)
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

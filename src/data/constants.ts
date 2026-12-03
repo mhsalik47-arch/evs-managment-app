@@ -1,4 +1,4 @@
-import { CategoryOption, FinanceEntry } from '../types/finance';
+import { CategoryOption, FinanceEntry, SubCategoryOption } from '../types/finance';
 
 export const DEFAULT_ACCOUNTS = [
   'School Cash',
@@ -192,6 +192,91 @@ export const TRANSFER_CATEGORY = 'Transfer / Settlement';
 export const PARTNER_INVESTMENT_CATEGORY = 'Partner Investment';
 export const LOAN_TAKEN_CATEGORY = 'Loan / Udhar Taken';
 export const LOAN_REPAID_CATEGORY = 'Loan / Udhar Repaid';
+
+export const SUB_CATEGORIES: Record<string, SubCategoryOption[]> = {
+  'Construction & Hardware': [
+    { id: 'Mistri & Labour', en: 'Mistri & Labour', hi: 'मिस्त्री व लेबर (Wakeel, Lokesh, Bundu, Danish)' },
+    { id: 'Material & Pipe', en: 'Material & Pipe', hi: 'पाइप, सिमेंट, सरिया, ACP व हार्डवेयर' },
+    { id: 'Bhada / Kiraya', en: 'Bhada / Kiraya', hi: 'माल भाड़ा व गाड़ी किराया' },
+  ],
+  'Furniture & Setup': [
+    { id: 'Kids Chairs & Desks', en: 'Kids Chairs & Desks', hi: 'बच्चों की कुर्सी व डेस्क-बेंच' },
+    { id: 'Office & Classroom Setup', en: 'Office & Classroom Setup', hi: 'ऑफिस सेटअप, टेबल व बोर्ड' },
+    { id: 'Furniture Kiraya / Freight', en: 'Furniture Kiraya / Freight', hi: 'फर्नीचर किराया व भाड़ा' },
+  ],
+  'Printing & Publicity': [
+    { id: 'Flex & Banners', en: 'Flex & Banners', hi: 'फ्लेक्स, बैनर व होर्डिंग' },
+    { id: 'Recording & Audio', en: 'Recording & Audio', hi: 'प्रचार रिकॉर्डिंग व माइक' },
+    { id: 'Pamphlets & ID Cards', en: 'Pamphlets & ID Cards', hi: 'पंपलेट, प्रॉस्पेक्टस व आई-कार्ड' },
+  ],
+  'Legal & Office': [
+    { id: 'Society & Recognition', en: 'Society & Recognition', hi: 'सोसाइटी रजिस्ट्रेशन व मान्यता' },
+    { id: 'Advocate & Notary', en: 'Advocate & Notary', hi: 'वकील, स्टाम्प व कागज़ात' },
+    { id: 'Toll & Office Misc', en: 'Toll & Office Misc', hi: 'टोल टैक्स व ऑफिस खर्च' },
+  ],
+  'Books & Stationery': [
+    { id: 'Notebooks', en: 'Notebooks', hi: 'नोटबुक्स / कॉपियाँ' },
+    { id: 'Textbooks & Syllabus', en: 'Textbooks & Syllabus', hi: 'किताबें व सिलेबस' },
+    { id: 'Stationery & Registers', en: 'Stationery & Registers', hi: 'चॉक, मार्कर, रजिस्टर व पेपर' },
+  ],
+  'Teachers & Staff': [
+    { id: 'Teacher Salary', en: 'Teacher Salary', hi: 'टीचर सैलरी' },
+    { id: 'Teacher Expense', en: 'Teacher Expense', hi: 'टीचर के ऊपर खर्च / यात्रा' },
+    { id: 'Staff & Helper Advance', en: 'Staff & Helper Advance', hi: 'स्टाफ व हेल्पर एडवांस' },
+  ],
+  'Electrical & Electronics': [
+    { id: 'Lights & Fans', en: 'Lights & Fans', hi: 'लाइट, पंखे व वायरिंग' },
+    { id: 'Inverter & Battery', en: 'Inverter & Battery', hi: 'इन्वटर व बैटरी' },
+    { id: 'CCTV & Sound', en: 'CCTV & Sound', hi: 'CCTV व माइक-स्पीकर' },
+  ],
+  'Transport & Fuel': [
+    { id: 'Diesel / Petrol', en: 'Diesel / Petrol', hi: 'डीज़ल / पेट्रोल' },
+    { id: 'Driver & Repair', en: 'Driver & Repair', hi: 'ड्राइवर व गाड़ी रिपेयर' },
+    { id: 'Auto / Conveyance', en: 'Auto / Conveyance', hi: 'किराया / भाड़ा' },
+  ],
+  'Ground & Maintenance': [
+    { id: 'Grass & Ground Work', en: 'Grass & Ground Work', hi: 'घास कटाई व मैदान' },
+    { id: 'Cleaning & Repair', en: 'Cleaning & Repair', hi: 'सफाई, गेट व रिपेयर' },
+  ],
+  'Bills, Internet & Rent': [
+    { id: 'Electricity Bill', en: 'Electricity Bill', hi: 'बिजली बिल' },
+    { id: 'Wi-Fi / Internet', en: 'Wi-Fi / Internet', hi: 'वाई-फाई / इंटरनेट' },
+    { id: 'Building Rent', en: 'Building Rent', hi: 'किराया' },
+  ],
+  'Events & Sports': [
+    { id: 'Functions & Stage', en: 'Functions & Stage', hi: 'फंक्शन व स्टेज' },
+    { id: 'Sports & Medals', en: 'Sports & Medals', hi: 'खेल सामान व मेडल' },
+  ],
+  'Refreshment & Guests': [
+    { id: 'Guests Tea & Snacks', en: 'Guests Tea & Snacks', hi: 'मेहमान चाय-नाश्ता' },
+    { id: 'Staff & Meeting Refreshment', en: 'Staff & Meeting Refreshment', hi: 'स्टाफ / मीटिंग नाश्ता' },
+  ],
+  'Staff & General': [
+    { id: 'Notebooks / Local Purchase', en: 'Notebooks / Local Purchase', hi: 'नोटबुक्स व स्थानीय खरीद' },
+    { id: 'General Misc', en: 'General Misc', hi: 'अन्य फुटकर खर्च' },
+  ],
+  'Admission & Tuition Fees': [
+    { id: 'Tuition Fees', en: 'Tuition Fees', hi: 'मासिक ट्यूशन फीस' },
+    { id: 'Admission Fees', en: 'Admission Fees', hi: 'नया एडमिशन फीस' },
+    { id: 'Registration Fees', en: 'Registration Fees', hi: 'रजिस्ट्रेशन फॉर्म फीस' },
+  ],
+  'Books & Uniform Sale': [
+    { id: 'Notebooks Sale', en: 'Notebooks Sale', hi: 'नोटबुक बिक्री' },
+    { id: 'Books & Diary Sale', en: 'Books & Diary Sale', hi: 'किताब व डायरी बिक्री' },
+    { id: 'Uniform / Tie / Belt', en: 'Uniform / Tie / Belt', hi: 'ड्रेस, टाई व बेल्ट' },
+  ],
+  'Transport & Van Fees': [
+    { id: 'Monthly Van Fee', en: 'Monthly Van Fee', hi: 'मासिक वैन फीस' },
+  ],
+  'Exam & Other Fees': [
+    { id: 'Exam Fee', en: 'Exam Fee', hi: 'परीक्षा फीस' },
+    { id: 'ID Card & TC Fee', en: 'ID Card & TC Fee', hi: 'आई-कार्ड व टी.सी. फीस' },
+  ],
+  'School Fund & Fees': [
+    { id: 'School Fund', en: 'School Fund', hi: 'स्कूल फंड' },
+    { id: 'Management Deposit', en: 'Management Deposit', hi: 'मैनेजमेंट जमा' },
+  ],
+};
 
 export const QUICK_DESCRIPTIONS: Record<string, string[]> = {
   'Cash In': [
@@ -498,11 +583,12 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
 
 export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// EVS PUBLIC SCHOOL — 2-Way Sync + Auto-Creating Multi-Sheet Script
 // App <-> Google Sheet दोनों तरफ से Update, Add और Delete अपने-आप सिंक होंगे!
-// सारी Sheets (Transactions, Account_Summary, Partner_Investment, Loan_Udhar_Summary, Category_Summary, Monthly_Summary, School_Heads_Summary) अपने-आप बन जाएंगी!
+// सारी Sheets (Transactions, Account_Summary, Partner_Investment, Loan_Udhar_Summary, Category_Summary, SubCategory_Summary, Monthly_Summary, School_Heads_Summary) अपने-आप बन जाएंगी!
 
 var TX_SHEET = 'Transactions';
 var ACC_SHEET = 'Account_Summary';
 var CAT_SHEET = 'Category_Summary';
+var SUBCAT_SHEET = 'SubCategory_Summary';
 var MON_SHEET = 'Monthly_Summary';
 var PARTNER_SHEET = 'Partner_Investment';
 var HEADS_SHEET = 'School_Heads_Summary';
@@ -510,7 +596,7 @@ var UDHAR_SHEET = 'Loan_Udhar_Summary';
 
 var TX_HEADERS = [
   'Date', 'Type', 'Category', 'Description', 'Amount',
-  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At', 'Entry_ID'
+  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At', 'Entry_ID', 'Sub_Category'
 ];
 
 var DEFAULT_PERSONS = ['School Cash', 'Online / Bank', 'Salik', 'Mujahir Sir'];
@@ -559,9 +645,10 @@ function doGet(e) {
     var extraCategories = [];
     var extraPartners = [];
     var extraUdharParties = [];
+    var extraSubCats = [];
 
     if (lastRow > 1) {
-      var values = txSheet.getRange(2, 1, lastRow - 1, 11).getValues();
+      var values = txSheet.getRange(2, 1, lastRow - 1, 12).getValues();
       var dirty = false;
 
       for (var i = 0; i < values.length; i++) {
@@ -602,6 +689,7 @@ function doGet(e) {
         var fromVal = String(r[6] || '').trim();
         var toVal = String(r[7] || '').trim();
         var modeVal = String(r[8] || 'Cash').trim() === 'Online' ? 'Online' : 'Cash';
+        var subCatVal = String(r[11] || '').trim();
 
         [accVal, fromVal, toVal].forEach(function(a) {
           var isNonAccountMarker =
@@ -616,6 +704,9 @@ function doGet(e) {
         });
         if (catVal && catVal !== 'Transfer / Settlement' && extraCategories.indexOf(catVal) === -1) {
           extraCategories.push(catVal);
+        }
+        if (catVal && subCatVal) {
+          extraSubCats.push({ cat: catVal, sub: subCatVal });
         }
         if (typeVal === 'Cash In' && catVal === 'Partner Investment') {
           var pName = fromVal || accVal;
@@ -638,6 +729,7 @@ function doGet(e) {
           Date: dateStr,
           Type: typeVal,
           Category: catVal,
+          Sub_Category: subCatVal,
           Description: descVal,
           Amount: amtVal,
           Account: accVal,
@@ -650,12 +742,13 @@ function doGet(e) {
       }
 
       if (dirty) {
-        txSheet.getRange(2, 1, lastRow - 1, 11).setValues(values);
+        txSheet.getRange(2, 1, lastRow - 1, 12).setValues(values);
       }
     }
 
     syncAccountSummaryRows_(ss, extraAccounts);
     syncCategorySummaryRows_(ss, extraCategories);
+    syncSubCategorySummaryRows_(ss, extraSubCats);
     syncPartnerSheetRows_(ss, extraPartners);
     syncUdharSheetRows_(ss, extraUdharParties);
     rebuildMonthlySummary_(ss);
@@ -700,11 +793,13 @@ function doPost(e) {
     var extraCategories = [];
     var extraPartners = [];
     var extraUdharParties = [];
+    var extraSubCats = [];
 
     items.forEach(function(item) {
       var id = String(item.Entry_ID || item.id || '').trim();
       var itemType = String(item.Type || 'Expense').trim();
       var itemCat = String(item.Category || '').trim();
+      var itemSubCat = String(item.Sub_Category || '').trim();
       var rowValues = [
         item.Date || '',
         itemType,
@@ -716,11 +811,12 @@ function doPost(e) {
         item.To_Account || '',
         item.Payment_Mode || 'Cash',
         item.Created_At || new Date().toISOString(),
-        id || ('app-' + new Date().getTime())
+        id || ('app-' + new Date().getTime()),
+        itemSubCat
       ];
 
       if (id && idToRow[id]) {
-        txSheet.getRange(idToRow[id], 1, 1, 11).setValues([rowValues]);
+        txSheet.getRange(idToRow[id], 1, 1, 12).setValues([rowValues]);
       } else {
         txSheet.appendRow(rowValues);
         idToRow[rowValues[10]] = txSheet.getLastRow();
@@ -739,6 +835,9 @@ function doPost(e) {
       });
       if (itemCat && itemCat !== 'Transfer / Settlement' && extraCategories.indexOf(itemCat) === -1) {
         extraCategories.push(itemCat);
+      }
+      if (itemCat && itemSubCat) {
+        extraSubCats.push({ cat: itemCat, sub: itemSubCat });
       }
       if (itemType === 'Cash In' && itemCat === 'Partner Investment') {
         var pName = String(item.From_Account || item.Account || '').trim();
@@ -766,6 +865,7 @@ function doPost(e) {
 
     syncAccountSummaryRows_(ss, extraAccounts);
     syncCategorySummaryRows_(ss, extraCategories);
+    syncSubCategorySummaryRows_(ss, extraSubCats);
     syncPartnerSheetRows_(ss, extraPartners);
     syncUdharSheetRows_(ss, extraUdharParties);
     rebuildMonthlySummary_(ss);
@@ -813,9 +913,15 @@ function ensureAllSheets_(ss) {
   if (txSheet.getLastRow() === 0) {
     txSheet.appendRow(TX_HEADERS);
     styleHeader_(txSheet, TX_HEADERS.length);
-  } else if (txSheet.getLastColumn() < 11) {
-    txSheet.getRange(1, 11).setValue('Entry_ID')
-      .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
+  } else {
+    if (txSheet.getLastColumn() < 11) {
+      txSheet.getRange(1, 11).setValue('Entry_ID')
+        .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
+    }
+    if (txSheet.getLastColumn() < 12) {
+      txSheet.getRange(1, 12).setValue('Sub_Category')
+        .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
+    }
   }
 
   var accSheet = ss.getSheetByName(ACC_SHEET);
@@ -975,6 +1081,16 @@ function ensureAllSheets_(ss) {
   }
   syncUdharSheetRows_(ss, []);
 
+  // 8. SubCategory_Summary Sheet (Category + Sub-Category breakdown)
+  var subCatSheet = ss.getSheetByName(SUBCAT_SHEET);
+  if (!subCatSheet) {
+    subCatSheet = ss.insertSheet(SUBCAT_SHEET);
+    var subCatHeaders = ['Category', 'Sub-Category', 'Total Expense (₹)', 'Total Cash In (₹)', 'Udhar Bills (₹)', 'Entries'];
+    subCatSheet.appendRow(subCatHeaders);
+    styleHeader_(subCatSheet, subCatHeaders.length);
+  }
+  syncSubCategorySummaryRows_(ss, []);
+
   return txSheet;
 }
 
@@ -1100,6 +1216,35 @@ function syncUdharSheetRows_(ss, extraParties) {
     ]]);
     udharSheet.getRange(row, 2, 1, 4).setNumberFormat('₹#,##0');
     udharSheet.getRange(row, 5).setFontWeight('bold');
+  });
+}
+
+function syncSubCategorySummaryRows_(ss, extraSubCats) {
+  var subCatSheet = ss.getSheetByName(SUBCAT_SHEET);
+  if (!subCatSheet || !extraSubCats || extraSubCats.length === 0) return;
+  var existing = {};
+  var lastRow = subCatSheet.getLastRow();
+  if (lastRow >= 2) {
+    subCatSheet.getRange(2, 1, lastRow - 1, 2).getValues().forEach(function(r) {
+      var k = String(r[0] || '').trim() + '|||' + String(r[1] || '').trim();
+      if (r[0] || r[1]) existing[k] = true;
+    });
+  }
+  extraSubCats.forEach(function(pair) {
+    if (!pair || !pair.cat || !pair.sub) return;
+    var key = pair.cat + '|||' + pair.sub;
+    if (existing[key]) return;
+    existing[key] = true;
+    var row = subCatSheet.getLastRow() + 1;
+    subCatSheet.getRange(row, 1, 1, 6).setValues([[
+      pair.cat,
+      pair.sub,
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!L:L,B' + row + ')',
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!L:L,B' + row + ')',
+      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!L:L,B' + row + ')',
+      '=COUNTIFS(' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!L:L,B' + row + ')'
+    ]]);
+    subCatSheet.getRange(row, 3, 1, 3).setNumberFormat('₹#,##0');
   });
 }
 

@@ -11,11 +11,18 @@ export interface CategoryOption {
   forTypes: EntryType[];
 }
 
+export interface SubCategoryOption {
+  id: string;
+  en: string;
+  hi: string;
+}
+
 export interface FinanceEntry {
   id: string;
   Date: string; // YYYY-MM-DD
   Type: EntryType;
   Category: string;
+  Sub_Category?: string;
   Description: string;
   Amount: number;
   Account: string; // For Cash In / Expense
@@ -30,6 +37,7 @@ export interface GoogleSheetRowPayload {
   Date: string;
   Type: EntryType;
   Category: string;
+  Sub_Category: string;
   Description: string;
   Amount: number;
   Account: string;
@@ -50,12 +58,21 @@ export interface AccountSummary {
   entryCount: number;
 }
 
+export interface SubCategoryBreakdownItem {
+  subCategory: string;
+  labelHi: string;
+  amount: number;
+  percentage: number;
+  count: number;
+}
+
 export interface CategoryBreakdownItem {
   category: string;
   labelHi: string;
   amount: number;
   percentage: number;
   count: number;
+  subCategories: SubCategoryBreakdownItem[];
 }
 
 export interface PartnerShareItem {
