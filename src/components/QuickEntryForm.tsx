@@ -609,8 +609,33 @@ export function QuickEntryForm({
           ? partnerName
           : '';
 
-    const resolvedSubCategory =
+    let resolvedSubCategory =
       entryType === 'Transfer' || isPartnerCapitalFlow ? '' : subCategory.trim();
+
+    if (
+      !editingEntry &&
+      !resolvedSubCategory &&
+      showCategorySection &&
+      category &&
+      !isPartnerCapitalFlow &&
+      category !== LOAN_TAKEN_CATEGORY &&
+      category !== LOAN_REPAID_CATEGORY &&
+      description.trim()
+    ) {
+      const autoMatched = suggestCategoryFromDescription(
+        description,
+        entryType,
+        availableCategories
+      );
+      if (
+        autoMatched &&
+        autoMatched.category === category &&
+        autoMatched.subCategory &&
+        !(hiddenSubCategories[category] || []).includes(autoMatched.subCategory)
+      ) {
+        resolvedSubCategory = autoMatched.subCategory;
+      }
+    }
 
     const cleanDescription =
       description.trim() ||

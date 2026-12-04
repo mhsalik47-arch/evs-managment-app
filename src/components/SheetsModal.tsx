@@ -317,7 +317,7 @@ export function SheetsModal({
                   2-Way Sync Google Apps Script · दोनों तरफ सिंक वाली स्क्रिप्ट
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Auto-creates Transactions (with Sub_Category &amp; Bill_No), Account_Summary, Partner_Investment (with Withdrawals &amp; 50-50 Equalizer), Loan_Udhar_Summary, Category_Summary, SubCategory_Summary, Monthly_Summary &amp; School_Heads_Summary + 2-way sync
+                  Auto-creates Transactions (with Sub_Category right next to Category in Column D &amp; Bill_No), Account_Summary, Partner_Investment (with Withdrawals &amp; 50-50 Equalizer), Loan_Udhar_Summary, Category_Summary, SubCategory_Summary, Monthly_Summary &amp; School_Heads_Summary + 2-way sync
                 </p>
               </div>
               <button
@@ -341,8 +341,8 @@ export function SheetsModal({
 
             <ol className="text-xs text-slate-600 space-y-1 list-decimal list-inside">
               <li>Google Sheet खोलें → Extensions → Apps Script में नीचे दिया कोड पेस्ट करें।</li>
-              <li>Deploy → Manage deployments → Edit (पेंसिल आइकन) → Version: <strong>New version</strong> चुनकर Deploy करें (या नया Web app Deploy करें, Access: &quot;Anyone&quot;)।</li>
-              <li>अब आप Google Sheet में कुछ बदलेंगे तो App में अपडेट होगा और App में बदलेंगे तो Sheet में भी अपडेट होगा।</li>
+              <li>Deploy → Manage deployments → Edit (पेंसिल आइकन) → Version: <strong>New version</strong> चुनकर Deploy करें (ताकि नया <code>Sub_Category</code> कॉलम D सक्रिय हो जाए)।</li>
+              <li>अब <strong>2-Way Sync</strong> दबाते ही शीट में <code>Category</code> और <code>Description</code> के बीच <code>Sub_Category</code> अपने-आप सेट हो जाएगा और दोनों तरफ सिंक चलेगा।</li>
             </ol>
 
             <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-xs overflow-x-auto font-mono-num leading-relaxed max-h-64">

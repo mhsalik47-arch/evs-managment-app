@@ -646,13 +646,13 @@ export function suggestCategoryFromDescription(
   }> = [
     {
       types: ['Expense', 'Udhar'],
-      keywords: ['mistri', 'wakeel', 'lokesh', 'bundu', 'danish', 'labour', 'majdoor', 'plaster'],
+      keywords: ['mistri', 'wakeel', 'lokesh', 'bundu', 'danish', 'labour', 'majdoor', 'plaster', 'tiles', 'jhiri', 'sattring', 'shuttering', 'painter', 'bhura'],
       category: 'Construction & Hardware',
       subCategory: 'Mistri & Labour',
     },
     {
       types: ['Expense', 'Udhar'],
-      keywords: ['pipe', 'cement', 'sariya', 'acp', 'hardware', 'paint', 'sand', 'reti', 'brick', 'eent'],
+      keywords: ['pipe', 'cement', 'sariya', 'acp', 'hardware', 'paint', 'sand', 'reti', 'ret', 'bajri', 'brick', 'eent'],
       category: 'Construction & Hardware',
       subCategory: 'Material & Pipe',
     },

@@ -597,6 +597,7 @@ export const SAMPLE_ENTRIES: FinanceEntry[] = [
 
 export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// EVS PUBLIC SCHOOL — 2-Way Sync + Auto-Creating Multi-Sheet Script
 // App <-> Google Sheet दोनों तरफ से Update, Add और Delete अपने-आप सिंक होंगे!
+// Transactions में Sub_Category सीधे Category (C) और Description (E) के बीच Column D में दिखेगी!
 // सारी Sheets (Transactions, Account_Summary, Partner_Investment, Loan_Udhar_Summary, Category_Summary, SubCategory_Summary, Monthly_Summary, School_Heads_Summary) अपने-आप बन जाएंगी!
 
 var TX_SHEET = 'Transactions';
@@ -608,9 +609,10 @@ var PARTNER_SHEET = 'Partner_Investment';
 var HEADS_SHEET = 'School_Heads_Summary';
 var UDHAR_SHEET = 'Loan_Udhar_Summary';
 
+// A:Date, B:Type, C:Category, D:Sub_Category, E:Description, F:Amount, G:Account, H:From_Account, I:To_Account, J:Payment_Mode, K:Bill_No, L:Created_At, M:Entry_ID
 var TX_HEADERS = [
-  'Date', 'Type', 'Category', 'Description', 'Amount',
-  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Created_At', 'Entry_ID', 'Sub_Category', 'Bill_No'
+  'Date', 'Type', 'Category', 'Sub_Category', 'Description', 'Amount',
+  'Account', 'From_Account', 'To_Account', 'Payment_Mode', 'Bill_No', 'Created_At', 'Entry_ID'
 ];
 
 var DEFAULT_PERSONS = ['School Cash', 'Online / Bank', 'Salik', 'Mujahir Sir'];
@@ -668,7 +670,7 @@ function doGet(e) {
 
       for (var i = 0; i < values.length; i++) {
         var r = values[i];
-        if (!r[0] && !r[1] && !r[3] && !r[4]) continue;
+        if (!r[0] && !r[1] && !r[4] && !r[5]) continue;
 
         var dateStr = '';
         if (r[0] instanceof Date) {
@@ -681,31 +683,31 @@ function doGet(e) {
           dirty = true;
         }
 
-        var createdAt = r[9] instanceof Date
-          ? r[9].toISOString()
-          : (r[9] ? String(r[9]) : new Date().toISOString());
-        if (!r[9]) {
-          values[i][9] = createdAt;
+        var createdAt = r[11] instanceof Date
+          ? r[11].toISOString()
+          : (r[11] ? String(r[11]) : new Date().toISOString());
+        if (!r[11]) {
+          values[i][11] = createdAt;
           dirty = true;
         }
 
-        var entryId = r[10] ? String(r[10]).trim() : '';
+        var entryId = r[12] ? String(r[12]).trim() : '';
         if (!entryId) {
           entryId = 'sheet-' + (new Date().getTime()) + '-' + (i + 2);
-          values[i][10] = entryId;
+          values[i][12] = entryId;
           dirty = true;
         }
 
         var typeVal = String(r[1] || 'Expense').trim();
         var catVal = String(r[2] || (typeVal === 'Transfer' ? 'Transfer / Settlement' : 'Staff & General')).trim();
-        var descVal = String(r[3] || '').trim();
-        var amtVal = Number(r[4]) || 0;
-        var accVal = String(r[5] || '').trim();
-        var fromVal = String(r[6] || '').trim();
-        var toVal = String(r[7] || '').trim();
-        var modeVal = String(r[8] || 'Cash').trim() === 'Online' ? 'Online' : 'Cash';
-        var subCatVal = String(r[11] || '').trim();
-        var billNoVal = String(r[12] || '').trim();
+        var subCatVal = String(r[3] || '').trim();
+        var descVal = String(r[4] || '').trim();
+        var amtVal = Number(r[5]) || 0;
+        var accVal = String(r[6] || '').trim();
+        var fromVal = String(r[7] || '').trim();
+        var toVal = String(r[8] || '').trim();
+        var modeVal = String(r[9] || 'Cash').trim() === 'Online' ? 'Online' : 'Cash';
+        var billNoVal = String(r[10] || '').trim();
 
         [accVal, fromVal, toVal].forEach(function(a) {
           var isNonAccountMarker =
@@ -823,7 +825,7 @@ function doPost(e) {
     var extraSubCats = [];
 
     items.forEach(function(item) {
-      var id = String(item.Entry_ID || item.id || '').trim();
+      var id = String(item.Entry_ID || item.id || '').trim() || ('app-' + new Date().getTime());
       var itemType = String(item.Type || 'Expense').trim();
       var itemCat = String(item.Category || '').trim();
       var itemSubCat = String(item.Sub_Category || '').trim();
@@ -832,23 +834,23 @@ function doPost(e) {
         item.Date || '',
         itemType,
         itemCat,
+        itemSubCat,
         item.Description || '',
         Number(item.Amount) || 0,
         item.Account || '',
         item.From_Account || '',
         item.To_Account || '',
         item.Payment_Mode || 'Cash',
+        itemBillNo,
         item.Created_At || new Date().toISOString(),
-        id || ('app-' + new Date().getTime()),
-        itemSubCat,
-        itemBillNo
+        id
       ];
 
       if (id && idToRow[id]) {
         txSheet.getRange(idToRow[id], 1, 1, 13).setValues([rowValues]);
       } else {
         txSheet.appendRow(rowValues);
-        idToRow[rowValues[10]] = txSheet.getLastRow();
+        idToRow[id] = txSheet.getLastRow();
       }
 
       [item.Account, item.From_Account, item.To_Account].forEach(function(a) {
@@ -899,7 +901,7 @@ function doPost(e) {
     });
 
     if (txSheet.getLastRow() > 1) {
-      txSheet.getRange(2, 5, txSheet.getLastRow() - 1, 1).setNumberFormat('₹#,##0');
+      txSheet.getRange(2, 6, txSheet.getLastRow() - 1, 1).setNumberFormat('₹#,##0');
     }
 
     syncAccountSummaryRows_(ss, extraAccounts);
@@ -919,7 +921,7 @@ function buildIdRowMap_(txSheet) {
   var map = {};
   var lastRow = txSheet.getLastRow();
   if (lastRow <= 1) return map;
-  var ids = txSheet.getRange(2, 11, lastRow - 1, 1).getValues();
+  var ids = txSheet.getRange(2, 13, lastRow - 1, 1).getValues();
   for (var i = 0; i < ids.length; i++) {
     var id = String(ids[i][0] || '').trim();
     if (id) map[id] = i + 2;
@@ -930,11 +932,240 @@ function buildIdRowMap_(txSheet) {
 function deleteRowById_(txSheet, targetId) {
   var lastRow = txSheet.getLastRow();
   if (lastRow <= 1) return;
-  var ids = txSheet.getRange(2, 11, lastRow - 1, 1).getValues();
+  var ids = txSheet.getRange(2, 13, lastRow - 1, 1).getValues();
   for (var i = ids.length - 1; i >= 0; i--) {
     if (String(ids[i][0] || '').trim() === targetId) {
       txSheet.deleteRow(i + 2);
     }
+  }
+}
+
+function migrateTxLayoutIfNeeded_(txSheet) {
+  var lastRow = txSheet.getLastRow();
+  if (lastRow === 0) return false;
+  var lastCol = Math.max(txSheet.getLastColumn(), 13);
+  var existingHeaders = txSheet.getRange(1, 1, 1, lastCol).getValues()[0];
+
+  var matchesTarget = true;
+  for (var h = 0; h < TX_HEADERS.length; h++) {
+    if (String(existingHeaders[h] || '').trim() !== TX_HEADERS[h]) {
+      matchesTarget = false;
+      break;
+    }
+  }
+  if (matchesTarget) return false;
+
+  var existingFilter = txSheet.getFilter();
+  if (existingFilter) {
+    existingFilter.remove();
+  }
+
+  var colIdx = {};
+  for (var c = 0; c < existingHeaders.length; c++) {
+    var name = String(existingHeaders[c] || '').trim();
+    if (name && colIdx[name] === undefined) {
+      colIdx[name] = c;
+    }
+  }
+
+  if (lastRow > 1) {
+    var oldData = txSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    var pick = function(row, headerName, fallbackIdx) {
+      var idx = colIdx[headerName];
+      if (idx !== undefined) return row[idx];
+      return fallbackIdx >= 0 && fallbackIdx < row.length ? row[fallbackIdx] : '';
+    };
+    var remapped = oldData.map(function(r, i) {
+      var entryId = String(pick(r, 'Entry_ID', 10) || '').trim();
+      if (!entryId) entryId = 'sheet-' + (new Date().getTime()) + '-' + (i + 2);
+      var createdAt = pick(r, 'Created_At', 9) || new Date().toISOString();
+      return [
+        pick(r, 'Date', 0),
+        pick(r, 'Type', 1),
+        pick(r, 'Category', 2),
+        pick(r, 'Sub_Category', 11),
+        pick(r, 'Description', 3),
+        pick(r, 'Amount', 4),
+        pick(r, 'Account', 5),
+        pick(r, 'From_Account', 6),
+        pick(r, 'To_Account', 7),
+        pick(r, 'Payment_Mode', 8) || 'Cash',
+        pick(r, 'Bill_No', 12),
+        createdAt,
+        entryId
+      ];
+    });
+    txSheet.getRange(2, 1, remapped.length, TX_HEADERS.length).setValues(remapped);
+    txSheet.getRange(2, 6, remapped.length, 1).setNumberFormat('₹#,##0');
+  }
+
+  txSheet.getRange(1, 1, 1, TX_HEADERS.length).setValues([TX_HEADERS]);
+  styleHeader_(txSheet, TX_HEADERS.length);
+  return true;
+}
+
+function getHeadsSummaryRows_() {
+  return [
+    [
+      'Books, Notebooks & Uniform (किताबें व नोटबुक्स)',
+      '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Books & Uniform Sale")',
+      '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Books & Stationery")',
+      '=B2-C2'
+    ],
+    [
+      'Teachers & Staff (टीचर व स्टाफ खर्च)',
+      '0',
+      '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Teachers & Staff")',
+      '=B3-C3'
+    ],
+    [
+      'Student Fees (एडमिशन, ट्यूशन व एग्ज़ाम फीस)',
+      '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Admission & Tuition Fees")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Exam & Other Fees")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"School Fund & Fees")',
+      '0',
+      '=B4-C4'
+    ],
+    [
+      'Transport & Van (वैन फीस बनाम डीजल/खर्च)',
+      '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Transport & Van Fees")',
+      '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Transport & Fuel")',
+      '=B5-C5'
+    ],
+    [
+      'Building, Furniture & Setup (निर्माण व फर्नीचर)',
+      '0',
+      '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Construction & Hardware")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Furniture & Setup")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Electrical & Electronics")',
+      '=B6-C6'
+    ],
+    [
+      'Operations, Bills, Publicity & Events (बिल, प्रचार व अन्य)',
+      '0',
+      '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Printing & Publicity")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Ground & Maintenance")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Bills, Internet & Rent")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Events & Sports")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Legal & Office")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Refreshment & Guests")+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Staff & General")',
+      '=B7-C7'
+    ],
+    [
+      'Custom & Other Categories (अन्य व नई कैटेगरी)',
+      '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!F:F)-SUM(B2:B7)-SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment")-SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken"))',
+      '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!F:F)-SUM(C2:C7)-SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal")-SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid"))',
+      '=B8-C8'
+    ]
+  ];
+}
+
+function setAccountRowFormulas_(accSheet, row, name) {
+  accSheet.getRange(row, 1, 1, 6).setValues([[
+    name,
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!G:G,A' + row + ')',
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Transfer",' + TX_SHEET + '!I:I,A' + row + ')',
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!G:G,A' + row + ')',
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Transfer",' + TX_SHEET + '!H:H,A' + row + ')',
+    '=(B' + row + '+C' + row + ')-(D' + row + '+E' + row + ')'
+  ]]);
+  accSheet.getRange(row, 2, 1, 5).setNumberFormat('₹#,##0');
+  accSheet.getRange(row, 6).setFontWeight('bold');
+}
+
+function setCategoryRowFormulas_(catSheet, row, cat) {
+  catSheet.getRange(row, 1, 1, 4).setValues([[
+    cat,
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,A' + row + ')',
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,A' + row + ')',
+    '=COUNTIF(' + TX_SHEET + '!C:C,A' + row + ')'
+  ]]);
+  catSheet.getRange(row, 2, 1, 2).setNumberFormat('₹#,##0');
+}
+
+function setSubCategoryRowFormulas_(subCatSheet, row, cat, sub) {
+  subCatSheet.getRange(row, 1, 1, 6).setValues([[
+    cat,
+    sub,
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!D:D,B' + row + ')',
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!D:D,B' + row + ')',
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!D:D,B' + row + ')',
+    '=COUNTIFS(' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!D:D,B' + row + ')'
+  ]]);
+  subCatSheet.getRange(row, 3, 1, 3).setNumberFormat('₹#,##0');
+}
+
+function setUdharRowFormulas_(udharSheet, row, party) {
+  var loanFormula = '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken",' + TX_SHEET + '!H:H,A' + row + ')';
+  var creditFormula = '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!H:H,A' + row + ')';
+  var repaidFormula = '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid",' + TX_SHEET + '!I:I,A' + row + ')';
+  var remainingFormula = '=(B' + row + '+C' + row + ')-D' + row;
+  var countFormula =
+    '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken",' + TX_SHEET + '!H:H,A' + row + ')' +
+    '+COUNTIFS(' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!H:H,A' + row + ')' +
+    '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid",' + TX_SHEET + '!I:I,A' + row + ')';
+
+  udharSheet.getRange(row, 1, 1, 6).setValues([[
+    party,
+    loanFormula,
+    creditFormula,
+    repaidFormula,
+    remainingFormula,
+    countFormula
+  ]]);
+  udharSheet.getRange(row, 2, 1, 4).setNumberFormat('₹#,##0');
+  udharSheet.getRange(row, 5).setFontWeight('bold');
+}
+
+function refreshExistingSummaryFormulas_(ss) {
+  var accSheet = ss.getSheetByName(ACC_SHEET);
+  if (accSheet) {
+    accSheet.getRange('A2:B4').setValues([
+      ['Total Cash In (कुल आमद)', '=SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!F:F)'],
+      ['Total Expense (कुल खर्च)', '=SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!F:F)'],
+      ['Net School Balance (कुल शेष)', '=B2-B3']
+    ]);
+    var accLast = accSheet.getLastRow();
+    for (var ar = 7; ar <= accLast; ar++) {
+      var aName = String(accSheet.getRange(ar, 1).getValue() || '').trim();
+      if (aName) setAccountRowFormulas_(accSheet, ar, aName);
+    }
+  }
+
+  var catSheet = ss.getSheetByName(CAT_SHEET);
+  if (catSheet && catSheet.getLastRow() >= 2) {
+    var catLast = catSheet.getLastRow();
+    for (var cr = 2; cr <= catLast; cr++) {
+      var cName = String(catSheet.getRange(cr, 1).getValue() || '').trim();
+      if (cName) setCategoryRowFormulas_(catSheet, cr, cName);
+    }
+  }
+
+  var subCatSheet = ss.getSheetByName(SUBCAT_SHEET);
+  if (subCatSheet && subCatSheet.getLastRow() >= 2) {
+    var scLast = subCatSheet.getLastRow();
+    for (var sr = 2; sr <= scLast; sr++) {
+      var scCat = String(subCatSheet.getRange(sr, 1).getValue() || '').trim();
+      var scSub = String(subCatSheet.getRange(sr, 2).getValue() || '').trim();
+      if (scCat && scSub) setSubCategoryRowFormulas_(subCatSheet, sr, scCat, scSub);
+    }
+  }
+
+  var partnerSheet = ss.getSheetByName(PARTNER_SHEET);
+  if (partnerSheet && partnerSheet.getLastRow() >= 5) {
+    var pLast = partnerSheet.getLastRow();
+    for (var pr = 5; pr <= pLast; pr++) {
+      var pName = String(partnerSheet.getRange(pr, 1).getValue() || '').trim();
+      if (pName) setPartnerRowFormulas_(partnerSheet, pr, pName);
+    }
+  }
+
+  var udharSheet = ss.getSheetByName(UDHAR_SHEET);
+  if (udharSheet && udharSheet.getLastRow() >= 5) {
+    var uLast = udharSheet.getLastRow();
+    for (var ur = 5; ur <= uLast; ur++) {
+      var uName = String(udharSheet.getRange(ur, 1).getValue() || '').trim();
+      if (uName) setUdharRowFormulas_(udharSheet, ur, uName);
+    }
+  }
+
+  var headsSheet = ss.getSheetByName(HEADS_SHEET);
+  if (headsSheet) {
+    var hRows = getHeadsSummaryRows_();
+    headsSheet.getRange(2, 1, hRows.length, 4).setValues(hRows);
+    headsSheet.getRange(2, 2, hRows.length, 3).setNumberFormat('₹#,##0');
+    headsSheet.getRange(2, 4, hRows.length, 1).setFontWeight('bold');
   }
 }
 
@@ -949,22 +1180,13 @@ function ensureAllSheets_(ss) {
       txSheet = ss.insertSheet(TX_SHEET);
     }
   }
+
+  var migrated = false;
   if (txSheet.getLastRow() === 0) {
     txSheet.appendRow(TX_HEADERS);
     styleHeader_(txSheet, TX_HEADERS.length);
   } else {
-    if (txSheet.getLastColumn() < 11) {
-      txSheet.getRange(1, 11).setValue('Entry_ID')
-        .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
-    }
-    if (txSheet.getLastColumn() < 12) {
-      txSheet.getRange(1, 12).setValue('Sub_Category')
-        .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
-    }
-    if (txSheet.getLastColumn() < 13) {
-      txSheet.getRange(1, 13).setValue('Bill_No')
-        .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
-    }
+    migrated = migrateTxLayoutIfNeeded_(txSheet);
   }
 
   var accSheet = ss.getSheetByName(ACC_SHEET);
@@ -973,8 +1195,8 @@ function ensureAllSheets_(ss) {
     accSheet.getRange('A1:B1').setValues([['EVS PUBLIC SCHOOL — OVERVIEW', 'AMOUNT (INR)']]);
     styleHeader_(accSheet, 2);
     accSheet.getRange('A2:B4').setValues([
-      ['Total Cash In (कुल आमद)', '=SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!E:E)'],
-      ['Total Expense (कुल खर्च)', '=SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!E:E)'],
+      ['Total Cash In (कुल आमद)', '=SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!F:F)'],
+      ['Total Expense (कुल खर्च)', '=SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!F:F)'],
       ['Net School Balance (कुल शेष)', '=B2-B3']
     ]);
     accSheet.getRange('B2:B4').setNumberFormat('₹#,##0').setFontWeight('bold');
@@ -1040,17 +1262,10 @@ function ensureAllSheets_(ss) {
       partnerSheet.getRange(4, 1, 1, partnerHeaders.length).setValues([partnerHeaders]);
       partnerSheet.getRange(4, 1, 1, partnerHeaders.length)
         .setBackground('#0F5132').setFontColor('#FFFFFF').setFontWeight('bold');
-      var existingPartnerLastRow = partnerSheet.getLastRow();
-      for (var pr = 5; pr <= existingPartnerLastRow; pr++) {
-        var existingPartnerName = String(partnerSheet.getRange(pr, 1).getValue() || '').trim();
-        if (!existingPartnerName) continue;
-        setPartnerRowFormulas_(partnerSheet, pr, existingPartnerName);
-      }
     }
   }
   syncPartnerSheetRows_(ss, []);
 
-  // 6. School_Heads_Summary Sheet (Books/Notebooks P&L, Teachers/Staff, Fees, Transport, Building)
   var headsSheet = ss.getSheetByName(HEADS_SHEET);
   if (!headsSheet) {
     headsSheet = ss.insertSheet(HEADS_SHEET);
@@ -1061,66 +1276,17 @@ function ensureAllSheets_(ss) {
       'Net (आमद - खर्च)'
     ]]);
     styleHeader_(headsSheet, 4);
-
-    var headsRows = [
-      [
-        'Books, Notebooks & Uniform (किताबें व नोटबुक्स)',
-        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Books & Uniform Sale")',
-        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Books & Stationery")',
-        '=B2-C2'
-      ],
-      [
-        'Teachers & Staff (टीचर व स्टाफ खर्च)',
-        '0',
-        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Teachers & Staff")',
-        '=B3-C3'
-      ],
-      [
-        'Student Fees (एडमिशन, ट्यूशन व एग्ज़ाम फीस)',
-        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Admission & Tuition Fees")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Exam & Other Fees")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"School Fund & Fees")',
-        '0',
-        '=B4-C4'
-      ],
-      [
-        'Transport & Van (वैन फीस बनाम डीजल/खर्च)',
-        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Transport & Van Fees")',
-        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Transport & Fuel")',
-        '=B5-C5'
-      ],
-      [
-        'Building, Furniture & Setup (निर्माण व फर्नीचर)',
-        '0',
-        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Construction & Hardware")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Furniture & Setup")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Electrical & Electronics")',
-        '=B6-C6'
-      ],
-      [
-        'Operations, Bills, Publicity & Events (बिल, प्रचार व अन्य)',
-        '0',
-        '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Printing & Publicity")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Ground & Maintenance")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Bills, Internet & Rent")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Events & Sports")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Legal & Office")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Refreshment & Guests")+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Staff & General")',
-        '=B7-C7'
-      ],
-      [
-        'Custom & Other Categories (अन्य व नई कैटेगरी)',
-        '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!E:E)-SUM(B2:B7)-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment")-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken"))',
-        '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!E:E)-SUM(C2:C7)-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal")-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid"))',
-        '=B8-C8'
-      ]
-    ];
+    var headsRows = getHeadsSummaryRows_();
     headsSheet.getRange(2, 1, headsRows.length, 4).setValues(headsRows);
     headsSheet.getRange(2, 2, headsRows.length, 3).setNumberFormat('₹#,##0');
     headsSheet.getRange(2, 4, headsRows.length, 1).setFontWeight('bold');
   } else if (headsSheet.getLastRow() < 8) {
-    headsSheet.getRange(8, 1, 1, 4).setValues([[
-      'Custom & Other Categories (अन्य व नई कैटेगरी)',
-      '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!E:E)-SUM(B2:B7)-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment")-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken"))',
-      '=MAX(0,SUMIF(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!E:E)-SUM(C2:C7)-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal")-SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid"))',
-      '=B8-C8'
-    ]]);
-    headsSheet.getRange(8, 2, 1, 3).setNumberFormat('₹#,##0');
-    headsSheet.getRange(8, 4).setFontWeight('bold');
+    var allHeadRows = getHeadsSummaryRows_();
+    headsSheet.getRange(2, 1, allHeadRows.length, 4).setValues(allHeadRows);
+    headsSheet.getRange(2, 2, allHeadRows.length, 3).setNumberFormat('₹#,##0');
+    headsSheet.getRange(2, 4, allHeadRows.length, 1).setFontWeight('bold');
   }
 
-  // 7. Loan_Udhar_Summary Sheet (Cash Loans + Credit Bills vs Repaid)
   var udharSheet = ss.getSheetByName(UDHAR_SHEET);
   if (!udharSheet) {
     udharSheet = ss.insertSheet(UDHAR_SHEET);
@@ -1147,7 +1313,6 @@ function ensureAllSheets_(ss) {
   }
   syncUdharSheetRows_(ss, []);
 
-  // 8. SubCategory_Summary Sheet (Category + Sub-Category breakdown)
   var subCatSheet = ss.getSheetByName(SUBCAT_SHEET);
   if (!subCatSheet) {
     subCatSheet = ss.insertSheet(SUBCAT_SHEET);
@@ -1156,6 +1321,15 @@ function ensureAllSheets_(ss) {
     styleHeader_(subCatSheet, subCatHeaders.length);
   }
   syncSubCategorySummaryRows_(ss, []);
+
+  // Self-heal summary formulas if existing sheet still references old column E or L
+  var overviewFormula = String(accSheet.getRange('B2').getFormula() || '');
+  var subCatFormula = subCatSheet.getLastRow() >= 2
+    ? String(subCatSheet.getRange(2, 3).getFormula() || '')
+    : '';
+  if (migrated || overviewFormula.indexOf('!E:E') !== -1 || subCatFormula.indexOf('!L:L') !== -1) {
+    refreshExistingSummaryFormulas_(ss);
+  }
 
   return txSheet;
 }
@@ -1175,16 +1349,7 @@ function syncAccountSummaryRows_(ss, extraAccounts) {
     if (!name || existing[name]) return;
     existing[name] = true;
     var row = Math.max(accSheet.getLastRow() + 1, 7);
-    accSheet.getRange(row, 1, 1, 6).setValues([[
-      name,
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!F:F,A' + row + ')',
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Transfer",' + TX_SHEET + '!H:H,A' + row + ')',
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!F:F,A' + row + ')',
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Transfer",' + TX_SHEET + '!G:G,A' + row + ')',
-      '=(B' + row + '+C' + row + ')-(D' + row + '+E' + row + ')'
-    ]]);
-    accSheet.getRange(row, 2, 1, 5).setNumberFormat('₹#,##0');
-    accSheet.getRange(row, 6).setFontWeight('bold');
+    setAccountRowFormulas_(accSheet, row, name);
   });
 }
 
@@ -1203,30 +1368,24 @@ function syncCategorySummaryRows_(ss, extraCategories) {
     if (!cat || existing[cat]) return;
     existing[cat] = true;
     var row = catSheet.getLastRow() + 1;
-    catSheet.getRange(row, 1, 1, 4).setValues([[
-      cat,
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,A' + row + ')',
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,A' + row + ')',
-      '=COUNTIF(' + TX_SHEET + '!C:C,A' + row + ')'
-    ]]);
-    catSheet.getRange(row, 2, 1, 2).setNumberFormat('₹#,##0');
+    setCategoryRowFormulas_(catSheet, row, cat);
   });
 }
 
 function setPartnerRowFormulas_(partnerSheet, row, partner) {
   var investedFormula =
-    '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
-    '+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!H:H,A' + row + ')' +
+    '+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!H:H,"",' + TX_SHEET + '!G:G,A' + row + ')';
   var withdrawnFormula =
-    '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!G:G,A' + row + ')' +
-    '+SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
+    '=SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!H:H,A' + row + ')' +
+    '+SUMIFS(' + TX_SHEET + '!F:F,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!H:H,"",' + TX_SHEET + '!G:G,A' + row + ')';
   var netFormula = '=B' + row + '-C' + row;
   var shareFormula = '=IF($B$2>0,D' + row + '/$B$2,0)';
   var countFormula =
-    '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,A' + row + ')' +
-    '+COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')' +
-    '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!G:G,A' + row + ')' +
-    '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!G:G,"",' + TX_SHEET + '!F:F,A' + row + ')';
+    '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!H:H,A' + row + ')' +
+    '+COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Partner Investment",' + TX_SHEET + '!H:H,"",' + TX_SHEET + '!G:G,A' + row + ')' +
+    '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!H:H,A' + row + ')' +
+    '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Partner Withdrawal",' + TX_SHEET + '!H:H,"",' + TX_SHEET + '!G:G,A' + row + ')';
   var gapAmtFormula = '=IF(COUNT($D$5:$D$50)<2,0,IF(D' + row + '=MAX($D$5:$D$50),D' + row + '-LARGE($D$5:$D$50,2),D' + row + '-MAX($D$5:$D$50)))';
   var gapPctFormula = '=IF(COUNT($E$5:$E$50)<2,0,IF(E' + row + '=MAX($E$5:$E$50),E' + row + '-LARGE($E$5:$E$50,2),E' + row + '-MAX($E$5:$E$50)))';
   var eqFormula = '=IF(G' + row + '<0,ABS(G' + row + ')/2,0)';
@@ -1283,25 +1442,7 @@ function syncUdharSheetRows_(ss, extraParties) {
     if (!party || existing[party]) return;
     existing[party] = true;
     var row = Math.max(udharSheet.getLastRow() + 1, 5);
-    var loanFormula = '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken",' + TX_SHEET + '!G:G,A' + row + ')';
-    var creditFormula = '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!G:G,A' + row + ')';
-    var repaidFormula = '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid",' + TX_SHEET + '!H:H,A' + row + ')';
-    var remainingFormula = '=(B' + row + '+C' + row + ')-D' + row;
-    var countFormula =
-      '=COUNTIFS(' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,"Loan / Udhar Taken",' + TX_SHEET + '!G:G,A' + row + ')' +
-      '+COUNTIFS(' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!G:G,A' + row + ')' +
-      '+COUNTIFS(' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,"Loan / Udhar Repaid",' + TX_SHEET + '!H:H,A' + row + ')';
-
-    udharSheet.getRange(row, 1, 1, 6).setValues([[
-      party,
-      loanFormula,
-      creditFormula,
-      repaidFormula,
-      remainingFormula,
-      countFormula
-    ]]);
-    udharSheet.getRange(row, 2, 1, 4).setNumberFormat('₹#,##0');
-    udharSheet.getRange(row, 5).setFontWeight('bold');
+    setUdharRowFormulas_(udharSheet, row, party);
   });
 }
 
@@ -1322,15 +1463,7 @@ function syncSubCategorySummaryRows_(ss, extraSubCats) {
     if (existing[key]) return;
     existing[key] = true;
     var row = subCatSheet.getLastRow() + 1;
-    subCatSheet.getRange(row, 1, 1, 6).setValues([[
-      pair.cat,
-      pair.sub,
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Expense",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!L:L,B' + row + ')',
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Cash In",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!L:L,B' + row + ')',
-      '=SUMIFS(' + TX_SHEET + '!E:E,' + TX_SHEET + '!B:B,"Udhar",' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!L:L,B' + row + ')',
-      '=COUNTIFS(' + TX_SHEET + '!C:C,A' + row + ',' + TX_SHEET + '!L:L,B' + row + ')'
-    ]]);
-    subCatSheet.getRange(row, 3, 1, 3).setNumberFormat('₹#,##0');
+    setSubCategoryRowFormulas_(subCatSheet, row, pair.cat, pair.sub);
   });
 }
 
@@ -1345,7 +1478,7 @@ function rebuildMonthlySummary_(ss) {
   }
   if (lastRow <= 1) return;
 
-  var rows = txSheet.getRange(2, 1, lastRow - 1, 5).getValues();
+  var rows = txSheet.getRange(2, 1, lastRow - 1, 6).getValues();
   var map = {};
   rows.forEach(function(r) {
     var d = r[0] instanceof Date
@@ -1353,7 +1486,7 @@ function rebuildMonthlySummary_(ss) {
       : String(r[0]).slice(0, 7);
     if (!d) return;
     if (!map[d]) map[d] = { inAmt: 0, outAmt: 0, count: 0 };
-    var amt = Number(r[4]) || 0;
+    var amt = Number(r[5]) || 0;
     if (r[1] === 'Cash In') map[d].inAmt += amt;
     if (r[1] === 'Expense') map[d].outAmt += amt;
     map[d].count++;
